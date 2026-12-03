@@ -10,6 +10,7 @@ import 'package:aeris/modelos/paso.dart';
 import 'package:aeris/modelos/protocolo.dart';
 import 'package:aeris/pantallas/editor/editor_paso.dart';
 import 'package:aeris/servicios/almacen.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// A partir de este ancho (en píxeles lógicos) se usan dos paneles.
@@ -46,8 +47,11 @@ class _PantallaEditorState extends State<PantallaEditor> {
   Future<void> _anadirPaso({required bool dosPaneles}) async {
     final tipo = await showModalBottomSheet<String>(
       context: context,
+      // La hoja ocupa como mucho media pantalla: en un móvil en horizontal no
+      // caben las tres opciones. Con scroll, la que no quepa se alcanza deslizando.
       builder: (hojaContext) => SafeArea(
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
@@ -70,15 +74,30 @@ class _PantallaEditorState extends State<PantallaEditor> {
                   : 'Mastermix, muestras y normalización del DNA'),
               onTap: () => Navigator.pop(hojaContext, 'calculo'),
             ),
+            ListTile(
+              leading: const Icon(Icons.science, size: Medida.iconoGrande),
+              title: const Text('Preparar una solución'),
+              subtitle: const Text('Tampón o medio: stock → concentración final'),
+              onTap: () => Navigator.pop(hojaContext, 'solucion'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.grid_on, size: Medida.iconoGrande),
+              title: const Text('Contar en la cámara'),
+              subtitle: const Text('Protoplastos o células: densidad y dilución'),
+              onTap: () => Navigator.pop(hojaContext, 'recuento'),
+            ),
             const SizedBox(height: Espacio.normal),
           ],
-        ),
+          ), // Column
+        ), // SingleChildScrollView
       ),
     );
     if (tipo == null || !mounted) return;
 
     final clave = switch (tipo) {
       'calculo' => borrador.anadirCalculo(),
+      'solucion' => borrador.anadirSolucion(),
+      'recuento' => borrador.anadirRecuento(),
       _ => borrador.anadirInstrucciones(),
     };
     setState(() => claveSeleccionada = clave);
@@ -226,20 +245,10 @@ class _PantallaEditorState extends State<PantallaEditor> {
         if (salir && mounted) Navigator.pop(context, false);
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(titulo),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: Espacio.normal),
-              child: FilledButton.icon(
-                onPressed: _guardar,
-                icon: const Icon(Icons.save),
-                label: const Text('Guardar'),
-              ),
-            ),
-          ],
-        ),
-        body: SafeArea(
+        // Sin botón de guardar aquí arriba: en la tablet quedaba encima del
+        // editor del paso y parecía que guardaba el paso, no el protocolo
+        appBar: AppBar(title: Text(titulo)),
+        body: Papel(child: SafeArea(
           // La disposición depende del ANCHO disponible, no del tipo de aparato
           child: LayoutBuilder(
             builder: (context, restricciones) {
@@ -258,6 +267,7 @@ class _PantallaEditorState extends State<PantallaEditor> {
                 onBorrar: _borrarPaso,
                 onMover: _mover,
                 onAnadir: () => _anadirPaso(dosPaneles: dosPaneles),
+                onGuardar: _guardar,
               );
 
               if (!dosPaneles) return lista;
@@ -272,7 +282,7 @@ class _PantallaEditorState extends State<PantallaEditor> {
               );
             },
           ),
-        ),
+        )),
       ), // Scaffold
         ), // PopScope
       ), // Focus
@@ -323,6 +333,7 @@ class _PanelLista extends StatelessWidget {
   final ValueChanged<String> onBorrar;
   final void Function(int desde, int hasta) onMover;
   final VoidCallback onAnadir;
+  final VoidCallback onGuardar;
 
   const _PanelLista({
     required this.borrador,
@@ -332,6 +343,7 @@ class _PanelLista extends StatelessWidget {
     required this.onBorrar,
     required this.onMover,
     required this.onAnadir,
+    required this.onGuardar,
   });
 
   @override
@@ -375,15 +387,41 @@ class _PanelLista extends StatelessWidget {
                   },
                 ),
         ),
+        // Los botones del PROTOCOLO van con la lista de pasos (que es el
+        // protocolo), no con el editor de un paso
         Padding(
           padding: const EdgeInsets.all(Espacio.normal),
-          child: SizedBox(
-            height: Medida.boton,
-            child: FilledButton.icon(
-              onPressed: onAnadir,
-              icon: const Icon(Icons.add),
-              label: const Text('Añadir paso'),
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Sin pasos, lo único que tiene sentido es añadir uno: botón principal.
+              // Con pasos, pasa a secundario y el principal es guardar.
+              SizedBox(
+                height: Medida.boton,
+                child: pasos.isEmpty
+                    ? FilledButton.icon(
+                        onPressed: onAnadir,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Añadir paso'),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: onAnadir,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Añadir paso'),
+                      ),
+              ),
+              if (pasos.isNotEmpty) ...[
+                const SizedBox(height: Espacio.medio),
+                SizedBox(
+                  height: Medida.botonPrincipal,
+                  child: FilledButton.icon(
+                    onPressed: onGuardar,
+                    icon: const Icon(Icons.save),
+                    label: const Text('Guardar protocolo'),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ],
@@ -412,6 +450,8 @@ class _FilaPaso extends StatelessWidget {
     final tipo = switch (paso) {
       PasoInstrucciones() => 'Instrucciones',
       PasoCalculo() => 'Cálculo de reactivos',
+      PasoSolucion() => 'Preparar una solución',
+      PasoRecuento() => 'Contar en la cámara',
     };
     final extras = [
       if (paso.temporizador != null) '⏱',
@@ -491,7 +531,7 @@ class _PantallaPasoSueltoState extends State<_PantallaPasoSuelto> {
       },
       child: Scaffold(
         appBar: AppBar(title: Text('Paso ${widget.numero}')),
-        body: SafeArea(
+        body: Papel(child: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -521,7 +561,7 @@ class _PantallaPasoSueltoState extends State<_PantallaPasoSuelto> {
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

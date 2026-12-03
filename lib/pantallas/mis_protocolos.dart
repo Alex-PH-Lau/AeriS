@@ -10,6 +10,8 @@ import 'package:aeris/pantallas/ejecucion.dart';
 import 'package:aeris/servicios/almacen.dart';
 import 'package:aeris/servicios/archivos.dart';
 import 'package:aeris/servicios/intercambio.dart';
+import 'package:aeris/servicios/limpieza.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 class PantallaMisProtocolos extends StatefulWidget {
@@ -57,6 +59,56 @@ class _PantallaMisProtocolosState extends State<PantallaMisProtocolos> {
     } catch (error) {
       if (mounted) _avisar('No se pudo compartir: $error');
     }
+  }
+
+  /// Borrar un protocolo: todas sus versiones y lo que tenga en el cuaderno.
+  /// Se dice cuántas ejecuciones se van a perder ANTES de preguntar: borrar
+  /// una prueba y borrar tres meses de trabajo se parecen demasiado.
+  Future<void> _borrar(Protocolo protocolo) async {
+    final enElCuaderno = await almacen.ejecucionesDeProtocolo(protocolo.id);
+    if (!mounted) return;
+
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: Icon(
+          Icons.delete_outline,
+          size: Medida.iconoAviso,
+          color: Theme.of(dialogContext).colorScheme.error,
+        ),
+        title: Text('¿Borrar "${protocolo.nombre}"?'),
+        content: Text(
+          enElCuaderno == 0
+              ? 'Se borran todas sus versiones. No se puede deshacer.'
+              : 'Se borran todas sus versiones y las $enElCuaderno '
+                  '${enElCuaderno == 1 ? 'ejecución' : 'ejecuciones'} que tiene '
+                  'en el cuaderno. No se puede deshacer.',
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted) return;
+
+    await almacen.borrarProtocolo(protocolo.id);
+    // Sus fotos se quedan sin dueño. Aquí es seguro recogerlas: desde la lista
+    // no hay ningún editor abierto con un borrador a medias (ver limpieza.dart)
+    await limpiarImagenesSinUso(almacen);
+    if (!mounted) return;
+    _avisar('Protocolo borrado.');
+    _recargar();
   }
 
   Future<void> _importar() async {
@@ -110,7 +162,7 @@ class _PantallaMisProtocolosState extends State<PantallaMisProtocolos> {
           ),
         ],
       ),
-      body: FutureBuilder<List<Protocolo>>(
+      body: Papel(child: FutureBuilder<List<Protocolo>>(
         future: _protocolos,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -153,6 +205,11 @@ class _PantallaMisProtocolosState extends State<PantallaMisProtocolos> {
                         onPressed: () => _editar(protocolo),
                         icon: const Icon(Icons.edit),
                       ),
+                      IconButton(
+                        tooltip: 'Borrar',
+                        onPressed: () => _borrar(protocolo),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
                       const Icon(Icons.play_arrow, size: Medida.iconoGrande),
                     ],
                   ),
@@ -167,7 +224,7 @@ class _PantallaMisProtocolosState extends State<PantallaMisProtocolos> {
             },
           );
         },
-      ),
+      )),
     );
   }
 }

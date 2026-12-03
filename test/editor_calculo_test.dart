@@ -82,7 +82,7 @@ void main() {
     await tester.tapAt(const Offset(20, 20)); // cerrar la hoja tocando fuera
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar protocolo'));
     await tester.pumpAndSettle();
 
     final protocolos = await almacenFalso.ultimasVersiones();

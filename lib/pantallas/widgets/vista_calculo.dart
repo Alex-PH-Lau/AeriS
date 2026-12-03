@@ -7,6 +7,9 @@ import 'package:flutter/material.dart';
 import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/entradas.dart';
 import 'package:aeris/modelos/paso.dart';
+import 'package:aeris/modelos/marcar.dart';
+import 'package:aeris/pantallas/widgets/lista_para_marcar.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// Contenido de un paso de cálculo: tabla de muestras, datos de la ejecución
@@ -20,6 +23,10 @@ class VistaCalculo extends StatelessWidget {
   final void Function(String tipo) onAnadirMuestra;
   final void Function(int indice) onEliminarMuestra;
 
+  /// Reactivos ya añadidos al mastermix, y qué hacer al tocar uno.
+  final Set<String> marcados;
+  final ValueChanged<String>? onMarcar;
+
   const VistaCalculo({
     super.key,
     required this.paso,
@@ -29,6 +36,8 @@ class VistaCalculo extends StatelessWidget {
     required this.onCambioMuestra,
     required this.onAnadirMuestra,
     required this.onEliminarMuestra,
+    this.marcados = const {},
+    this.onMarcar,
   });
 
   @override
@@ -98,7 +107,13 @@ class VistaCalculo extends StatelessWidget {
 
         // ---------- Mastermix ----------
         const SizedBox(height: Espacio.grande),
-        if (muestras.isNotEmpty) _VistaMastermix(paso: paso, resultado: resultado, muestras: muestras),
+        if (muestras.isNotEmpty) _VistaMastermix(
+            paso: paso,
+            resultado: resultado,
+            muestras: muestras,
+            marcados: marcados,
+            onMarcar: onMarcar,
+          ),
 
         // ---------- Por qué no se puede avanzar ----------
         if (problema != null) ...[
@@ -266,11 +281,15 @@ class _VistaMastermix extends StatelessWidget {
   final PasoCalculo paso;
   final ResultadoMastermix resultado;
   final List<Muestra> muestras;
+  final Set<String> marcados;
+  final ValueChanged<String>? onMarcar;
 
   const _VistaMastermix({
     required this.paso,
     required this.resultado,
     required this.muestras,
+    required this.marcados,
+    required this.onMarcar,
   });
 
   @override
@@ -279,17 +298,13 @@ class _VistaMastermix extends StatelessWidget {
 
     // Primero comprobar; solo si es válido, mostrar volúmenes (lección 1)
     if (!resultado.esValido) {
-      return Card(
-        color: tema.colorScheme.errorContainer,
-        child: Padding(
-          padding: const EdgeInsets.all(Espacio.normal),
-          child: Text(
-            'Los reactivos y el hueco suman más que el volumen de reacción '
-            '(${formatearMicrolitros(paso.volumenReaccion)} µL). '
-            'Sobran ${(-resultado.aguaPorTubo).toStringAsFixed(2)} µL por tubo. '
-            'Revisa el protocolo.',
-            style: tema.textTheme.bodyLarge?.copyWith(color: tema.colorScheme.onErrorContainer),
-          ),
+      return RecuadroAviso(
+        child: Text(
+          'Los reactivos y el hueco suman más que el volumen de reacción '
+          '(${formatearMicrolitros(paso.volumenReaccion)} µL). '
+          'Sobran ${(-resultado.aguaPorTubo).toStringAsFixed(2)} µL por tubo. '
+          'Revisa el protocolo.',
+          style: tema.textTheme.bodyLarge?.copyWith(color: tema.colorScheme.onErrorContainer),
         ),
       );
     }
@@ -305,34 +320,31 @@ class _VistaMastermix extends StatelessWidget {
           style: tema.textTheme.titleLarge,
         ),
         const SizedBox(height: Espacio.medio),
-        // Las celdas heredan este estilo; cada una solo decide si va en negrita
-        DefaultTextStyle.merge(
-          style: tema.textTheme.bodyLarge,
-          child: Table(
-          columnWidths: const {
-            0: FlexColumnWidth(2),
-            1: FlexColumnWidth(1),
-            2: IntrinsicColumnWidth(),
-          },
-          border: TableBorder(
-            horizontalInside: BorderSide(color: tema.dividerColor),
-          ),
-          children: [
-            _fila('Reactivo', 'Conc.', 'µL', negrita: true),
+        // La misma lista que en un tampón: se va marcando al pipetear
+        ListaParaMarcar(
+          marcados: marcados,
+          onMarcar: onMarcar,
+          filas: [
             for (final reactivo in paso.reactivos)
-              _fila(
-                reactivo.nombre,
-                reactivo.concentracion ?? '',
-                (resultado.volumenesTotales[reactivo.nombre] ?? 0).toStringAsFixed(2),
+              FilaReceta(
+                clave: reactivo.nombre,
+                nombre: reactivo.nombre,
+                detalle: reactivo.concentracion ?? '',
+                volumen: (resultado.volumenesTotales[reactivo.nombre] ?? 0).toStringAsFixed(2),
               ),
-            _fila(
-              'Agua (en el mix)',
-              '',
-              (resultado.volumenesTotales['Agua'] ?? 0).toStringAsFixed(2),
+            if ((resultado.volumenesTotales[claveAgua] ?? 0) > 1e-9)
+              FilaReceta(
+                clave: claveAgua,
+                nombre: 'Agua (en el mix)',
+                volumen: (resultado.volumenesTotales[claveAgua] ?? 0).toStringAsFixed(2),
+              ),
+            FilaReceta(
+              clave: '',
+              nombre: 'Total (µL)',
+              volumen: resultado.volumenTotal.toStringAsFixed(2),
+              marcable: false,
             ),
-            _fila('Total', '', resultado.volumenTotal.toStringAsFixed(2), negrita: true),
           ],
-        ),
         ),
         const SizedBox(height: Espacio.grande),
         Text(
@@ -352,27 +364,6 @@ class _VistaMastermix extends StatelessWidget {
               style: tema.textTheme.bodyLarge,
             ),
           ),
-      ],
-    );
-  }
-
-  TableRow _fila(String reactivo, String concentracion, String volumen, {bool negrita = false}) {
-    final estilo = TextStyle(
-      fontWeight: negrita ? FontWeight.bold : FontWeight.normal,
-    );
-
-    Widget celda(String texto, {TextAlign alineacion = TextAlign.left}) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: Espacio.pequeno, horizontal: Espacio.minimo),
-        child: Text(texto, style: estilo, textAlign: alineacion),
-      );
-    }
-
-    return TableRow(
-      children: [
-        celda(reactivo),
-        celda(concentracion),
-        celda(volumen, alineacion: TextAlign.right),
       ],
     );
   }

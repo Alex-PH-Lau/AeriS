@@ -5,6 +5,8 @@
 
 import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/json.dart';
+import 'package:aeris/modelos/recuento.dart';
+import 'package:aeris/modelos/solucion.dart';
 
 class Temporizador {
   final Duration duracion;
@@ -25,12 +27,27 @@ class Alerta {
   factory Alerta.fromJson(Map<String, dynamic> json) => Alerta(json['mensaje'] as String);
 }
 
+/// "Lavar tres veces": el paso se hace [veces] veces y cada una se marca al
+/// ejecutar. [nombre] es cómo se llama cada vez: "Lavado", "Centrifugación"…
+class Repeticion {
+  final int veces;
+  final String nombre;
+
+  const Repeticion(this.veces, {this.nombre = 'Repetición'});
+
+  Map<String, dynamic> toJson() => {'veces': veces, 'nombre': nombre};
+
+  factory Repeticion.fromJson(Map<String, dynamic> json) =>
+      Repeticion(json['veces'] as int, nombre: json['nombre'] as String? ?? 'Repetición');
+}
+
 sealed class Paso {
   final String titulo;
   final Temporizador? temporizador; // como máximo uno
   final Alerta? alerta; // como máximo una
+  final Repeticion? repeticion; // null = se hace una vez
 
-  const Paso({required this.titulo, this.temporizador, this.alerta});
+  const Paso({required this.titulo, this.temporizador, this.alerta, this.repeticion});
 
   /// Cada tipo de paso sabe convertirse en JSON. El campo 'tipo' dice cuál es.
   Map<String, dynamic> toJson();
@@ -41,6 +58,8 @@ sealed class Paso {
     return switch (tipo) {
       'instrucciones' => PasoInstrucciones.fromJson(json),
       'calculo' => PasoCalculo.fromJson(json),
+      'solucion' => PasoSolucion.fromJson(json), // formato 3
+      'recuento' => PasoRecuento.fromJson(json), // formato 5
       _ => throw FormatException('Tipo de paso desconocido: $tipo'),
     };
   }
@@ -49,16 +68,25 @@ sealed class Paso {
   Map<String, dynamic> _comunesJson() {
     final temporizador = this.temporizador;
     final alerta = this.alerta;
+    final repeticion = this.repeticion;
     return {
       'titulo': titulo,
       if (temporizador != null) 'temporizador': temporizador.toJson(),
       if (alerta != null) 'alerta': alerta.toJson(),
+      // Campo nuevo y OPCIONAL: una AeriS antigua lo ignora y el paso sigue
+      // funcionando (sin las casillas). Por eso no hace falta subir el formato.
+      if (repeticion != null) 'repeticion': repeticion.toJson(),
     };
   }
 
   static Temporizador? _leerTemporizador(Map<String, dynamic> json) {
     final datos = json['temporizador'] as Map<String, dynamic>?;
     return datos == null ? null : Temporizador.fromJson(datos);
+  }
+
+  static Repeticion? _leerRepeticion(Map<String, dynamic> json) {
+    final datos = json['repeticion'] as Map<String, dynamic>?;
+    return datos == null ? null : Repeticion.fromJson(datos);
   }
 
   static Alerta? _leerAlerta(Map<String, dynamic> json) {
@@ -75,6 +103,7 @@ class PasoInstrucciones extends Paso {
     required this.texto,
     super.temporizador,
     super.alerta,
+    super.repeticion,
   });
 
   @override
@@ -91,14 +120,17 @@ class PasoInstrucciones extends Paso {
     String? texto,
     Temporizador? temporizador,
     Alerta? alerta,
+    Repeticion? repeticion,
     bool sinTemporizador = false,
     bool sinAlerta = false,
+    bool sinRepeticion = false,
   }) {
     return PasoInstrucciones(
       titulo: titulo ?? this.titulo,
       texto: texto ?? this.texto,
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
+      repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
     );
   }
 
@@ -107,6 +139,7 @@ class PasoInstrucciones extends Paso {
         texto: json['texto'] as String,
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
+        repeticion: Paso._leerRepeticion(json),
       );
 }
 
@@ -139,6 +172,7 @@ class PasoCalculo extends Paso {
     this.parametros = const [],
     super.temporizador,
     super.alerta,
+    super.repeticion,
   });
 
   @override
@@ -169,6 +203,7 @@ class PasoCalculo extends Paso {
         parametros: leerLista(json['parametros'], ParametroEntrada.fromJson),
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
+        repeticion: Paso._leerRepeticion(json),
       );
 
   /// Copia con cambios (ver [PasoInstrucciones.copiar] para los parámetros sin…).
@@ -185,8 +220,10 @@ class PasoCalculo extends Paso {
     List<ParametroEntrada>? parametros,
     Temporizador? temporizador,
     Alerta? alerta,
+    Repeticion? repeticion,
     bool sinTemporizador = false,
     bool sinAlerta = false,
+    bool sinRepeticion = false,
   }) {
     return PasoCalculo(
       titulo: titulo ?? this.titulo,
@@ -201,6 +238,7 @@ class PasoCalculo extends Paso {
       parametros: parametros ?? this.parametros,
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
+      repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
     );
   }
 
@@ -398,4 +436,347 @@ class PasoCalculo extends Paso {
       volumenAgua: volumenMolde - volumen,
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+
+/// Preparar una solución (un tampón, un medio…) a partir de soluciones madre.
+/// Las cuentas están en solucion.dart; aquí solo los datos del paso.
+class PasoSolucion extends Paso {
+  final ModoVolumen modo;
+
+  /// µL. Fijo: el total. Por muestra: lo que gasta cada muestra.
+  final double volumen;
+
+  /// Solo por muestra: extra por pérdidas (1.1 = +10 %) y volumen mínimo (µL).
+  final double margen;
+  final double? minimo;
+
+  final List<Componente> componentes;
+
+  /// Lo que completa hasta el volumen total: agua, otro tampón, Laemmli…
+  final String disolvente;
+
+  /// Solo en modo por cantidad: de qué se mide ("g" de tejido, "10⁶ células").
+  final String unidadCantidad;
+
+  const PasoSolucion({
+    required super.titulo,
+    this.modo = ModoVolumen.fijo,
+    required this.volumen,
+    this.margen = 1.1,
+    this.minimo,
+    required this.componentes,
+    this.disolvente = 'ddH₂O',
+    this.unidadCantidad = 'g',
+    super.temporizador,
+    super.alerta,
+    super.repeticion,
+  });
+
+  /// Clave con la que se guarda la cantidad medida al ejecutar. Lleva delante
+  /// el título, igual que en el recuento, para no mezclar dos pasos.
+  String get claveCantidad => '$titulo · Cantidad ($unidadCantidad)';
+
+  /// Lo que hay que pipetear. [muestras] solo cuenta en modo por muestra, y
+  /// [cantidad] solo en modo por cantidad; el fijo ignora los dos.
+  ResultadoSolucion calcular({int muestras = 1, double cantidad = 1}) => calcularSolucion(
+        componentes: componentes,
+        modo: modo,
+        volumen: volumen,
+        margen: margen,
+        minimo: minimo,
+        muestras: muestras,
+        cantidad: cantidad,
+      );
+
+  /// Lo que impide calcular. Vacía = todo bien. Igual que en PasoCalculo:
+  /// la usan el editor (para avisar) y el borrador (para no dejar guardar).
+  List<String> problemas() {
+    final lista = <String>[];
+    if (volumen <= 0) lista.add('El volumen tiene que ser mayor que 0.');
+    if (modo == ModoVolumen.porCantidad && unidadCantidad.trim().isEmpty) {
+      lista.add('Indica de qué se mide la cantidad (por ejemplo, g).');
+    }
+    if (modo != ModoVolumen.fijo) {
+      if (margen < 1) lista.add('El margen no puede ser negativo.');
+      final minimo = this.minimo;
+      if (minimo != null && minimo <= 0) lista.add('El volumen mínimo tiene que ser mayor que 0.');
+    }
+    if (disolvente.trim().isEmpty) lista.add('Indica con qué se completa (por ejemplo, ddH₂O).');
+    if (componentes.isEmpty) lista.add('Añade al menos un componente.');
+
+    final vistos = <String>{};
+    for (final componente in componentes) {
+      final nombre = componente.nombre.trim();
+      final etiqueta = nombre.isEmpty ? 'Un componente' : '"$nombre"';
+      if (nombre.isEmpty) {
+        lista.add('Todos los componentes necesitan un nombre.');
+      } else if (!vistos.add(nombre.toLowerCase())) {
+        lista.add('El componente "$nombre" está repetido.');
+      }
+      final stock = componente.stock;
+      if (componente.final_.valor <= 0 || (stock != null && stock.valor <= 0)) {
+        lista.add('$etiqueta: las concentraciones tienen que ser mayores que 0.');
+      } else if (stock == null) {
+        // Se pesa: hay que poder pasar la concentración final a gramos
+        final unidad = componente.final_.unidad;
+        final masaMolar = componente.masaMolar;
+        if (!unidad.sePuedePesar) {
+          lista.add(
+            '$etiqueta: no se puede pesar en ${unidad.simbolo}. '
+            'Usa g/L, % p/v o molaridad, o indica un stock.',
+          );
+        } else if (unidad.necesitaMasaMolar && masaMolar == null) {
+          lista.add(
+            '$etiqueta: para pesar en ${unidad.simbolo} hace falta la masa '
+            'molar del compuesto.',
+          );
+        } else if (masaMolar != null && masaMolar <= 0) {
+          lista.add('$etiqueta: la masa molar tiene que ser mayor que 0.');
+        }
+      } else if (stock.unidad.familia != componente.final_.unidad.familia) {
+        lista.add(
+          '$etiqueta: no se puede pasar de ${stock.unidad.simbolo} '
+          'a ${componente.final_.unidad.simbolo} (hace falta la misma clase de unidad).',
+        );
+      } else if (componente.fraccion > 1 + 1e-9) {
+        lista.add('$etiqueta: la concentración final es mayor que la del stock.');
+      }
+    }
+
+    // Que todo quepa no depende de cuánto se prepare: las fracciones se suman
+    // Los que se pesan no ocupan volumen, así que nunca estorban en esta suma
+    final calculables = componentes.every(
+      (c) => c.sePesa || (c.stock!.valor > 0 && c.stock!.unidad.familia == c.final_.unidad.familia),
+    );
+    if (calculables && componentes.isNotEmpty) {
+      final suma = componentes.fold(0.0, (total, c) => total + c.fraccion);
+      if (suma > 1 + 1e-9) {
+        lista.add('Los componentes suman más que el volumen total: no queda sitio para el disolvente.');
+      }
+    }
+    return lista;
+  }
+
+  PasoSolucion copiar({
+    String? titulo,
+    ModoVolumen? modo,
+    double? volumen,
+    double? margen,
+    double? minimo,
+    bool sinMinimo = false,
+    List<Componente>? componentes,
+    String? disolvente,
+    String? unidadCantidad,
+    Temporizador? temporizador,
+    Alerta? alerta,
+    Repeticion? repeticion,
+    bool sinTemporizador = false,
+    bool sinAlerta = false,
+    bool sinRepeticion = false,
+  }) {
+    return PasoSolucion(
+      titulo: titulo ?? this.titulo,
+      modo: modo ?? this.modo,
+      volumen: volumen ?? this.volumen,
+      margen: margen ?? this.margen,
+      minimo: sinMinimo ? null : (minimo ?? this.minimo),
+      componentes: componentes ?? this.componentes,
+      disolvente: disolvente ?? this.disolvente,
+      unidadCantidad: unidadCantidad ?? this.unidadCantidad,
+      temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
+      alerta: sinAlerta ? null : (alerta ?? this.alerta),
+      repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
+    );
+  }
+
+  @override
+  Map<String, dynamic> toJson() => {
+        'tipo': 'solucion',
+        ..._comunesJson(),
+        'modo': modo.name,
+        'volumen': volumen,
+        if (modo != ModoVolumen.fijo) 'margen': margen,
+        if (minimo != null) 'minimo': minimo,
+        'componentes': [for (final componente in componentes) componente.toJson()],
+        'disolvente': disolvente,
+        if (modo == ModoVolumen.porCantidad) 'unidadCantidad': unidadCantidad,
+      };
+
+  factory PasoSolucion.fromJson(Map<String, dynamic> json) => PasoSolucion(
+        titulo: json['titulo'] as String,
+        modo: ModoVolumen.values.byName(json['modo'] as String),
+        volumen: leerDouble(json['volumen']),
+        margen: leerDoubleOpcional(json['margen']) ?? 1.1,
+        minimo: leerDoubleOpcional(json['minimo']),
+        componentes: leerLista(json['componentes'], Componente.fromJson),
+        disolvente: json['disolvente'] as String? ?? 'ddH₂O',
+        unidadCantidad: json['unidadCantidad'] as String? ?? 'g',
+        temporizador: Paso._leerTemporizador(json),
+        alerta: Paso._leerAlerta(json),
+        repeticion: Paso._leerRepeticion(json),
+      );
+}
+
+/// Más cuadros que esto no tiene sentido: la cuadrícula de una Neubauer tiene
+/// 9 cuadros grandes y 25 medianos en la zona central, y una Fuchs-Rosenthal
+/// tiene 16. Además, cada cuadro es una casilla que hay que teclear a mano.
+const maxCuadrosRecuento = 25;
+
+/// Contar protoplastos (o cualquier célula) en la cámara y ajustar la
+/// suspensión a la densidad que pide el protocolo.
+///
+/// Lo que se configura aquí es la cámara y el objetivo; lo que se cuenta se
+/// introduce al ejecutar, y queda apuntado en el cuaderno.
+class PasoRecuento extends Paso {
+  /// µL que cabe en un cuadro de la cámara. Neubauer, cuadro grande:
+  /// 1 × 1 × 0,1 mm = 0,1 µL. Fuchs-Rosenthal: 3,2 mm² × 0,2 mm = 0,64 µL.
+  final double volumenCuadro;
+
+  /// Cuántos cuadros se cuentan (de los que se hace la media).
+  final int cuadros;
+
+  /// Volumen en el que está la suspensión al contarla. Es un valor de partida:
+  /// al ejecutar se puede cambiar.
+  final double volumenSuspension;
+
+  /// Densidad que pide el protocolo, en células/mL. null = solo contar.
+  final double? densidadObjetivo;
+
+  /// Con qué se diluye hasta la densidad objetivo.
+  final String disolvente;
+
+  /// Si se añade disolvente o se centrifuga y se resuspende.
+  final ModoAjuste ajuste;
+
+  /// µL de cada alícuota (una transfección, un pocillo…). null = no se reparte.
+  final double? volumenAlicuota;
+
+  const PasoRecuento({
+    required super.titulo,
+    this.volumenCuadro = 0.1,
+    this.cuadros = 4,
+    this.volumenSuspension = 1000,
+    this.densidadObjetivo,
+    this.disolvente = 'MMG',
+    this.ajuste = ModoAjuste.diluir,
+    this.volumenAlicuota,
+    super.temporizador,
+    super.alerta,
+    super.repeticion,
+  });
+
+  /// Claves con las que se guardan los datos del recuento en la ejecución.
+  /// Llevan delante el título del paso para que un protocolo que cuenta dos
+  /// veces no mezcle los dos recuentos.
+  String claveCuadro(int indice) => '$titulo · Cuadro ${indice + 1}';
+  String get claveDilucion => '$titulo · Dilución';
+  String get claveVolumen => '$titulo · Volumen de la suspensión (µL)';
+
+  ResultadoRecuento calcular({
+    required List<double> cuentas,
+    double dilucion = 1,
+    double? volumenSuspension,
+  }) =>
+      calcularRecuento(
+        cuentas: cuentas,
+        volumenCuadro: volumenCuadro,
+        dilucion: dilucion,
+        volumenSuspension: volumenSuspension ?? this.volumenSuspension,
+        densidadObjetivo: densidadObjetivo,
+        volumenAlicuota: volumenAlicuota,
+      );
+
+  List<String> problemas() {
+    final lista = <String>[];
+    if (volumenCuadro <= 0) lista.add('El volumen del cuadro tiene que ser mayor que 0.');
+    if (cuadros < 1) {
+      lista.add('Hay que contar al menos un cuadro.');
+    } else if (cuadros > maxCuadrosRecuento) {
+      lista.add('El número de cuadros es superior a $maxCuadrosRecuento: '
+          'ninguna cámara de recuento tiene tantos cuadros que contar.');
+    }
+    if (volumenSuspension <= 0) lista.add('El volumen de la suspensión tiene que ser mayor que 0.');
+    final densidad = densidadObjetivo;
+    if (densidad != null) {
+      if (densidad <= 0) lista.add('La densidad objetivo tiene que ser mayor que 0.');
+      if (disolvente.trim().isEmpty) lista.add('Indica con qué se diluye (por ejemplo, MMG).');
+    }
+    final alicuota = volumenAlicuota;
+    if (alicuota != null) {
+      if (alicuota <= 0) lista.add('El volumen de la alícuota tiene que ser mayor que 0.');
+      if (densidad == null) {
+        lista.add('Para repartir en alícuotas hace falta una densidad objetivo.');
+      }
+    }
+    return lista;
+  }
+
+  PasoRecuento copiar({
+    String? titulo,
+    double? volumenCuadro,
+    int? cuadros,
+    double? volumenSuspension,
+    double? densidadObjetivo,
+    bool sinDensidad = false,
+    String? disolvente,
+    ModoAjuste? ajuste,
+    double? volumenAlicuota,
+    bool sinAlicuota = false,
+    Temporizador? temporizador,
+    Alerta? alerta,
+    Repeticion? repeticion,
+    bool sinTemporizador = false,
+    bool sinAlerta = false,
+    bool sinRepeticion = false,
+  }) {
+    return PasoRecuento(
+      titulo: titulo ?? this.titulo,
+      volumenCuadro: volumenCuadro ?? this.volumenCuadro,
+      cuadros: cuadros ?? this.cuadros,
+      volumenSuspension: volumenSuspension ?? this.volumenSuspension,
+      densidadObjetivo: sinDensidad ? null : (densidadObjetivo ?? this.densidadObjetivo),
+      disolvente: disolvente ?? this.disolvente,
+      ajuste: ajuste ?? this.ajuste,
+      volumenAlicuota: sinAlicuota ? null : (volumenAlicuota ?? this.volumenAlicuota),
+      temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
+      alerta: sinAlerta ? null : (alerta ?? this.alerta),
+      repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
+    );
+  }
+
+  @override
+  Map<String, dynamic> toJson() {
+    final densidad = densidadObjetivo;
+    final alicuota = volumenAlicuota;
+    return {
+      'tipo': 'recuento',
+      ..._comunesJson(),
+      'volumenCuadro': volumenCuadro,
+      'cuadros': cuadros,
+      'volumenSuspension': volumenSuspension,
+      if (densidad != null) 'densidadObjetivo': densidad,
+      'disolvente': disolvente,
+      if (ajuste != ModoAjuste.diluir) 'ajuste': ajuste.name,
+      if (alicuota != null) 'volumenAlicuota': alicuota,
+    };
+  }
+
+  factory PasoRecuento.fromJson(Map<String, dynamic> json) => PasoRecuento(
+        titulo: json['titulo'] as String,
+        volumenCuadro: leerDoubleOpcional(json['volumenCuadro']) ?? 0.1,
+        cuadros: json['cuadros'] as int? ?? 4,
+        volumenSuspension: leerDoubleOpcional(json['volumenSuspension']) ?? 1000,
+        densidadObjetivo: leerDoubleOpcional(json['densidadObjetivo']),
+        disolvente: json['disolvente'] as String? ?? 'MMG',
+        ajuste: switch (json['ajuste']) {
+          'resuspender' => ModoAjuste.resuspender,
+          _ => ModoAjuste.diluir,
+        },
+        volumenAlicuota: leerDoubleOpcional(json['volumenAlicuota']),
+        temporizador: Paso._leerTemporizador(json),
+        alerta: Paso._leerAlerta(json),
+        repeticion: Paso._leerRepeticion(json),
+      );
 }

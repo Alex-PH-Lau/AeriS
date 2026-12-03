@@ -131,7 +131,7 @@ void main() {
       }
       expect(
         borrador.problemas(),
-        contains('Por ahora, un protocolo solo puede tener un paso de cálculo.'),
+        contains('Por ahora, un protocolo solo puede tener un paso de cálculo de reactivos.'),
       );
     });
   });

@@ -88,6 +88,33 @@ class BorradorProtocolo {
     return elemento.clave;
   }
 
+  /// Un tampón vacío de 10 mL. Puede haber tantos como haga falta: a
+  /// diferencia del mastermix, no tienen tabla de muestras propia.
+  String anadirSolucion() {
+    final elemento = ElementoPaso(
+      clave: _nuevaClave(),
+      paso: const PasoSolucion(titulo: 'Preparar un tampón', volumen: 10000, componentes: []),
+    );
+    _pasos.add(elemento);
+    _modificado = true;
+    return elemento.clave;
+  }
+
+  String anadirRecuento() {
+    final elemento = ElementoPaso(
+      clave: _nuevaClave(),
+      // Los valores de partida son los de un recuento de protoplastos en
+      // Neubauer: lo más habitual, y así el paso nace ya calculando
+      paso: const PasoRecuento(
+        titulo: 'Contar los protoplastos',
+        densidadObjetivo: 250000,
+      ),
+    );
+    _pasos.add(elemento);
+    _modificado = true;
+    return elemento.clave;
+  }
+
   void reemplazar(String clave, Paso paso) {
     final indice = indiceDe(clave);
     if (indice < 0) return;
@@ -132,16 +159,30 @@ class BorradorProtocolo {
       if (alerta != null && alerta.mensaje.trim().isEmpty) {
         lista.add('Paso $numero: la alerta no tiene mensaje.');
       }
-      if (paso is PasoCalculo) {
-        for (final problema in paso.problemas()) {
-          lista.add('Paso $numero: $problema');
+      final repeticion = paso.repeticion;
+      if (repeticion != null) {
+        if (repeticion.veces < 2) lista.add('Paso $numero: para repetir, al menos 2 veces.');
+        if (repeticion.nombre.trim().isEmpty) {
+          lista.add('Paso $numero: ponle nombre a cada repetición (por ejemplo, "Lavado").');
         }
+      }
+      // Cada tipo de paso con cálculo sabe qué le falta
+      final problemasDelPaso = switch (paso) {
+        PasoCalculo p => p.problemas(),
+        PasoSolucion p => p.problemas(),
+        PasoRecuento p => p.problemas(),
+        PasoInstrucciones() => const <String>[],
+      };
+      for (final problema in problemasDelPaso) {
+        lista.add('Paso $numero: $problema');
       }
     }
 
+    // Solo el mastermix está limitado: sus tipos de tubo definen la tabla de
+    // muestras, y una ejecución tiene UNA tabla. Soluciones, todas las que se quiera.
     final pasosCalculo = _pasos.where((elemento) => elemento.paso is PasoCalculo).length;
     if (pasosCalculo > 1) {
-      lista.add('Por ahora, un protocolo solo puede tener un paso de cálculo.');
+      lista.add('Por ahora, un protocolo solo puede tener un paso de cálculo de reactivos.');
     }
     return lista;
   }

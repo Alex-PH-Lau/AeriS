@@ -10,6 +10,7 @@ import 'package:aeris/pantallas/ejecucion.dart';
 import 'package:aeris/servicios/almacen.dart';
 import 'package:aeris/servicios/archivos.dart';
 import 'package:aeris/servicios/copia_seguridad.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// "22/11/2026 10:30"
@@ -206,7 +207,7 @@ class _PantallaCuadernoState extends State<PantallaCuaderno> {
           ),
         ],
       ),
-      body: FutureBuilder<List<EntradaCuaderno>>(
+      body: Papel(child: FutureBuilder<List<EntradaCuaderno>>(
         future: _entradas,
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -241,7 +242,7 @@ class _PantallaCuadernoState extends State<PantallaCuaderno> {
             },
           );
         },
-      ),
+      )),
     );
   }
 }

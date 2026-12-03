@@ -11,15 +11,22 @@ import 'package:flutter/services.dart';
 import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/cuenta_atras.dart';
 import 'package:aeris/modelos/ejecucion.dart';
+import 'package:aeris/modelos/marcar.dart';
 import 'package:aeris/modelos/entradas.dart';
 import 'package:aeris/modelos/paso.dart';
 import 'package:aeris/modelos/protocolo.dart';
+import 'package:aeris/modelos/solucion.dart';
+import 'package:aeris/pantallas/muestras.dart';
+import 'package:aeris/pantallas/widgets/vista_repeticiones.dart';
+import 'package:aeris/pantallas/widgets/vista_solucion.dart';
 import 'package:aeris/pantallas/widgets/texto_formato.dart';
 import 'package:aeris/pantallas/widgets/avisos.dart';
 import 'package:aeris/pantallas/widgets/vista_calculo.dart';
+import 'package:aeris/pantallas/widgets/vista_recuento.dart';
 import 'package:aeris/pantallas/widgets/vista_temporizador.dart';
 import 'package:aeris/servicios/almacen.dart';
 import 'package:aeris/servicios/avisos.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 class PantallaEjecucion extends StatefulWidget {
@@ -40,6 +47,8 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
   final Map<String, String> valores = {}; // 'Lote de la Taq' → 'A123'
   List<Muestra> muestras = [];
   int _contadorMuestras = 0; // para dar un id único a cada fila nueva
+  final Map<int, int> repeticiones = {}; // índice del paso → veces marcadas
+  final Map<int, Set<String>> marcados = {}; // índice del paso → reactivos añadidos
 
   // La página del cuaderno de esta ejecución y su id en la base de datos
   late Ejecucion _ejecucion;
@@ -63,6 +72,11 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
       _idEjecucion = Future.value(anterior.id);
       valores.addAll(anterior.ejecucion.valoresIntroducidos);
       muestras = List.of(anterior.ejecucion.muestras);
+      repeticiones.addAll(anterior.ejecucion.repeticiones);
+      // Copias modificables: lo que viene del modelo es inmutable
+      for (final MapEntry(:key, :value) in anterior.ejecucion.marcados.entries) {
+        marcados[key] = Set.of(value);
+      }
       pasoActual = min(anterior.ejecucion.pasoParaReanudar, pasos.length - 1);
       for (var i = 0; i < pasoActual; i++) {
         alertasVistas.add(i); // las alertas de los pasos ya hechos no se repiten
@@ -95,8 +109,13 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
 
     _tic = Timer.periodic(const Duration(seconds: 1), (_) => _alTic());
 
-    // La alerta del primer paso se muestra cuando la pantalla ya está dibujada
-    WidgetsBinding.instance.addPostFrameCallback((_) => _alEntrarEnPaso(pasoActual));
+    // Cuando la pantalla ya está dibujada: primero las muestras, si un tampón
+    // las necesita desde el principio, y después la alerta del primer paso
+    final empezarPidiendoMuestras = anterior == null && pedirMuestrasAlEmpezar(widget.protocolo);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (empezarPidiendoMuestras) await editarMuestras();
+      if (mounted) await _alEntrarEnPaso(pasoActual);
+    });
   }
 
   @override
@@ -267,6 +286,65 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
     });
   }
 
+  // ---------- Repeticiones ----------
+
+  void marcarRepeticiones(int indice, int hechas) {
+    setState(() => repeticiones[indice] = hechas);
+    // Al cuaderno en cada toque: si la app se cierra a mitad de los lavados,
+    // al reanudar sabes cuántos llevabas
+    _ejecucion = _ejecucion.conDatos(repeticiones: Map.of(repeticiones));
+    _guardar();
+  }
+
+  /// ¿Faltan veces por marcar en este paso?
+  bool _repeticionesPendientes(int indice) {
+    final repeticion = widget.protocolo.pasos[indice].repeticion;
+    return repeticion != null && (repeticiones[indice] ?? 0) < repeticion.veces;
+  }
+
+  // ---------- Reactivos añadidos ----------
+
+  /// Marca o desmarca un reactivo del paso [indice].
+  void marcarReactivo(int indice, String clave) {
+    setState(() {
+      final delPaso = marcados.putIfAbsent(indice, () => <String>{});
+      if (!delPaso.remove(clave)) delPaso.add(clave);
+    });
+    // Igual que las repeticiones: si se cierra la app a mitad del mix,
+    // al volver sabes qué tubos ya llevaban qué
+    _ejecucion = _ejecucion.conDatos(
+      marcados: {for (final e in marcados.entries) e.key: Set.of(e.value)},
+    );
+    _guardar();
+  }
+
+  /// Reactivos del paso [indice] que aún no se han marcado.
+  List<String> _reactivosSinMarcar(int indice) {
+    final hechos = marcados[indice] ?? const <String>{};
+    return [
+      for (final clave in filasParaMarcar(widget.protocolo.pasos[indice], muestras: muestras))
+        if (!hechos.contains(clave)) clave,
+    ];
+  }
+
+  /// Abre "Muestras de hoy" y se queda con lo que devuelva.
+  Future<void> editarMuestras() async {
+    final nuevas = await Navigator.push<List<Muestra>>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PantallaMuestras(
+          muestras: List.of(muestras),
+          tipoNuevas: tipoMuestrasNuevas(widget.protocolo),
+        ),
+      ),
+    );
+    if (nuevas == null || !mounted) return;
+    setState(() => muestras = nuevas);
+    // Al cuaderno enseguida: si la app se cierra, las muestras no se pierden
+    _ejecucion = _ejecucion.conDatos(valoresIntroducidos: Map.of(valores), muestras: List.of(muestras));
+    _guardar();
+  }
+
   void anadirMuestra(String tipo) {
     setState(() {
       _contadorMuestras++;
@@ -296,6 +374,15 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
     return switch (paso) {
       PasoInstrucciones() => true,
       PasoCalculo p => calculoCompleto(p, muestras, valores),
+      // Un tampón por muestra sin muestras no se sabe cuánto es; y uno por
+      // cantidad necesita que se haya medido algo
+      PasoSolucion p => switch (p.modo) {
+          ModoVolumen.fijo => true,
+          ModoVolumen.porMuestra => muestras.isNotEmpty,
+          ModoVolumen.porCantidad => (leerNumero(valores[p.claveCantidad]) ?? 0) > 0,
+        },
+      // Sin contar los cuadros no hay densidad que apuntar
+      PasoRecuento p => recuentoCompleto(p, valores),
     };
   }
 
@@ -306,6 +393,22 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
 
     if (_temporizadorPendiente(pasoActual)) {
       final avanzar = await confirmarAvanceConTemporizador(context);
+      if (!avanzar || !mounted) return;
+    }
+    // No bloquea (a veces se hace un lavado de menos a propósito), pero avisa
+    final repeticion = widget.protocolo.pasos[pasoActual].repeticion;
+    if (repeticion != null && _repeticionesPendientes(pasoActual)) {
+      final avanzar = await confirmarAvanceConRepeticiones(
+        context,
+        repeticion: repeticion,
+        hechas: repeticiones[pasoActual] ?? 0,
+      );
+      if (!avanzar || !mounted) return;
+    }
+    // Lo mismo con los reactivos: avisa, no bloquea
+    final sinMarcar = _reactivosSinMarcar(pasoActual);
+    if (sinMarcar.isNotEmpty) {
+      final avanzar = await confirmarAvanceConReactivos(context, sinMarcar: sinMarcar);
       if (!avanzar || !mounted) return;
     }
 
@@ -377,8 +480,19 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
     return Scaffold(
       appBar: AppBar(
         title: Text(protocolo.nombreCompleto),
+        actions: [
+          if (necesitaMuestras(protocolo))
+            Padding(
+              padding: const EdgeInsets.only(right: Espacio.pequeno),
+              child: TextButton.icon(
+                onPressed: editarMuestras,
+                icon: const Icon(Icons.groups),
+                label: Text('Muestras (${muestras.length})'),
+              ),
+            ),
+        ],
       ),
-      body: SafeArea(
+      body: Papel(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(Espacio.grande),
           child: Column(
@@ -394,10 +508,7 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
                 minHeight: 12,
               ),
               const SizedBox(height: Espacio.extra),
-              Text(
-                paso.titulo,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
+              TituloSubrayado(paso.titulo),
               const SizedBox(height: Espacio.normal),
               Expanded(
                 child: SingleChildScrollView(
@@ -421,8 +532,34 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
                             onCambioMuestra: actualizarMuestra,
                             onAnadirMuestra: anadirMuestra,
                             onEliminarMuestra: eliminarMuestra,
+                            marcados: marcados[pasoActual] ?? const {},
+                            onMarcar: (clave) => marcarReactivo(pasoActual, clave),
+                          ),
+                        PasoRecuento p => VistaRecuento(
+                            paso: p,
+                            valores: valores,
+                            onCambioValor: actualizarValor,
+                          ),
+                        PasoSolucion p => VistaSolucion(
+                            paso: p,
+                            // La misma lista que la tabla del mastermix: todas las filas
+                            // (también los controles) son tubos que gastan tampón
+                            muestras: muestras.length,
+                            onAnadirMuestras: editarMuestras,
+                            marcados: marcados[pasoActual] ?? const {},
+                            onMarcar: (clave) => marcarReactivo(pasoActual, clave),
+                            valores: valores,
+                            onCambioValor: actualizarValor,
                           ),
                       },
+                      if (paso.repeticion case final repeticion?) ...[
+                        const SizedBox(height: Espacio.grande),
+                        VistaRepeticiones(
+                          repeticion: repeticion,
+                          hechas: repeticiones[pasoActual] ?? 0,
+                          onCambio: (hechas) => marcarRepeticiones(pasoActual, hechas),
+                        ),
+                      ],
                       if (cuenta != null) ...[
                         const SizedBox(height: Espacio.grande),
                         VistaTemporizador(
@@ -467,7 +604,7 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
             ],
           ),
         ),
-      ),
+      )),
     );
   }
 }

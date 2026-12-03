@@ -9,6 +9,8 @@ import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/entradas.dart';
 import 'package:aeris/modelos/paso.dart';
 import 'package:aeris/pantallas/editor/editor_calculo.dart';
+import 'package:aeris/pantallas/editor/editor_recuento.dart';
+import 'package:aeris/pantallas/editor/editor_solucion.dart';
 import 'package:aeris/pantallas/editor/editor_texto.dart';
 import 'package:aeris/tema.dart';
 
@@ -26,6 +28,8 @@ class EditorPaso extends StatelessWidget {
     return switch (paso) {
       PasoInstrucciones p => _EditorInstrucciones(paso: p, onCambio: onCambio),
       PasoCalculo p => EditorCalculo(paso: p, onCambio: onCambio),
+      PasoSolucion p => EditorSolucion(paso: p, onCambio: onCambio),
+      PasoRecuento p => EditorRecuento(paso: p, onCambio: onCambio),
     };
   }
 }
@@ -51,11 +55,15 @@ class _EditorInstrucciones extends StatelessWidget {
         SeccionHerramientas(
           temporizador: paso.temporizador,
           alerta: paso.alerta,
+          repeticion: paso.repeticion,
           onTemporizador: (t) => onCambio(
             t == null ? paso.copiar(sinTemporizador: true) : paso.copiar(temporizador: t),
           ),
           onAlerta: (a) => onCambio(
             a == null ? paso.copiar(sinAlerta: true) : paso.copiar(alerta: a),
+          ),
+          onRepeticion: (r) => onCambio(
+            r == null ? paso.copiar(sinRepeticion: true) : paso.copiar(repeticion: r),
           ),
         ),
       ],
@@ -87,15 +95,19 @@ class CampoTitulo extends StatelessWidget {
 class SeccionHerramientas extends StatelessWidget {
   final Temporizador? temporizador;
   final Alerta? alerta;
+  final Repeticion? repeticion;
   final ValueChanged<Temporizador?> onTemporizador;
   final ValueChanged<Alerta?> onAlerta;
+  final ValueChanged<Repeticion?> onRepeticion;
 
   const SeccionHerramientas({
     super.key,
     required this.temporizador,
     required this.alerta,
+    required this.repeticion,
     required this.onTemporizador,
     required this.onAlerta,
+    required this.onRepeticion,
   });
 
   @override
@@ -103,6 +115,7 @@ class SeccionHerramientas extends StatelessWidget {
     final tema = Theme.of(context);
     final temporizador = this.temporizador;
     final alerta = this.alerta;
+    final repeticion = this.repeticion;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -141,6 +154,43 @@ class SeccionHerramientas extends StatelessWidget {
             ),
             maxLines: null,
             onChanged: (texto) => onAlerta(Alerta(texto)),
+          ),
+        const SizedBox(height: Espacio.pequeno),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.repeat, size: Medida.icono),
+          title: const Text('Repetir el paso'),
+          subtitle: const Text('Por ejemplo, "lavar tres veces": cada vez se marca al ejecutar'),
+          value: repeticion != null,
+          onChanged: (activar) => onRepeticion(activar ? const Repeticion(3, nombre: 'Lavado') : null),
+        ),
+        if (repeticion != null)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextFormField(
+                  initialValue: repeticion.nombre,
+                  decoration: const InputDecoration(labelText: 'Cada vez se llama', hintText: 'Lavado'),
+                  onChanged: (texto) => onRepeticion(Repeticion(repeticion.veces, nombre: texto)),
+                ),
+              ),
+              const SizedBox(width: Espacio.normal),
+              Expanded(
+                flex: 2,
+                child: TextFormField(
+                  initialValue: '${repeticion.veces}',
+                  decoration: const InputDecoration(labelText: 'Veces'),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (texto) {
+                    final veces = leerEntero(texto);
+                    if (veces != null) onRepeticion(Repeticion(veces, nombre: repeticion.nombre));
+                  },
+                ),
+              ),
+            ],
           ),
       ],
     );

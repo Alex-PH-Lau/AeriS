@@ -8,6 +8,7 @@
 
 import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/paso.dart';
+import 'package:aeris/modelos/recuento.dart';
 
 /// Convierte un texto en número aceptando coma o punto decimal ("2,5" o "2.5").
 /// Devuelve null si el texto no es un número.
@@ -114,3 +115,51 @@ String etiquetaParametro(ParametroEntrada parametro) {
   if (!parametro.obligatorio) etiqueta += ' · opcional';
   return etiqueta;
 }
+
+// ---------- Paso de recuento ----------
+
+/// Lo contado en cada cuadro. Los cuadros sin rellenar (o mal escritos) no
+/// entran: así la media es de lo que de verdad se ha contado.
+List<double> cuentasIntroducidas(PasoRecuento paso, Map<String, String> valores) => [
+      for (var i = 0; i < paso.cuadros; i++)
+        if (leerNumero(valores[paso.claveCuadro(i)]) case final cuenta?)
+          if (cuenta >= 0) cuenta,
+    ];
+
+/// La dilución con la que se contó. Vacío = sin diluir.
+double dilucionIntroducida(PasoRecuento paso, Map<String, String> valores) {
+  final valor = leerNumero(valores[paso.claveDilucion]);
+  return valor == null || valor <= 0 ? 1 : valor;
+}
+
+/// El volumen de la suspensión. Vacío = el que trae el protocolo.
+double volumenIntroducido(PasoRecuento paso, Map<String, String> valores) {
+  final valor = leerNumero(valores[paso.claveVolumen]);
+  return valor == null || valor <= 0 ? paso.volumenSuspension : valor;
+}
+
+/// El recuento con lo introducido hasta ahora, o null si todavía no se ha
+/// contado ningún cuadro.
+ResultadoRecuento? recuentoIntroducido(PasoRecuento paso, Map<String, String> valores) {
+  final cuentas = cuentasIntroducidas(paso, valores);
+  if (cuentas.isEmpty) return null;
+  return paso.calcular(
+    cuentas: cuentas,
+    dilucion: dilucionIntroducida(paso, valores),
+    volumenSuspension: volumenIntroducido(paso, valores),
+  );
+}
+
+/// Lo que falta para poder pasar al siguiente paso, o null si está todo.
+String? problemaRecuento(PasoRecuento paso, Map<String, String> valores) {
+  if (paso.problemas().isNotEmpty) return 'El paso está mal configurado. Revísalo en el editor.';
+  final cuentas = cuentasIntroducidas(paso, valores);
+  if (cuentas.length < paso.cuadros) {
+    return 'Cuenta los ${paso.cuadros} cuadros (llevas ${cuentas.length}).';
+  }
+  if (cuentas.every((c) => c == 0)) return 'No se ha contado ninguna célula: ¿es la cámara correcta?';
+  return null;
+}
+
+bool recuentoCompleto(PasoRecuento paso, Map<String, String> valores) =>
+    problemaRecuento(paso, valores) == null;

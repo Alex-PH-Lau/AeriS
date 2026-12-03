@@ -41,6 +41,12 @@ abstract class Almacen {
 
   Future<void> guardarProtocolo(Protocolo protocolo);
 
+  /// Cuántas ejecuciones del cuaderno usan este protocolo, de cualquier versión.
+  Future<int> ejecucionesDeProtocolo(String id);
+
+  /// Borra un protocolo: todas sus versiones y sus ejecuciones del cuaderno.
+  Future<void> borrarProtocolo(String id);
+
   /// Guarda una ejecución nueva y devuelve su id.
   Future<int> crearEjecucion(Ejecucion ejecucion);
 
@@ -226,6 +232,26 @@ class AlmacenSqlite implements Almacen {
       _filaProtocolo(protocolo),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  @override
+  Future<int> ejecucionesDeProtocolo(String id) async {
+    final filas = await _bd.rawQuery(
+      'SELECT COUNT(*) FROM ejecuciones WHERE protocolo_id = ?',
+      [id],
+    );
+    return Sqflite.firstIntValue(filas) ?? 0;
+  }
+
+  @override
+  Future<void> borrarProtocolo(String id) async {
+    // En una transacción, y las ejecuciones primero: apuntan al protocolo con
+    // una clave ajena, así que al revés la base de datos lo rechazaría.
+    // O se borra todo, o no se borra nada.
+    await _bd.transaction((txn) async {
+      await txn.delete('ejecuciones', where: 'protocolo_id = ?', whereArgs: [id]);
+      await txn.delete('protocolos', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ---------- Ejecuciones ----------

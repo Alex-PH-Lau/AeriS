@@ -9,21 +9,55 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:aeris/modelos/imagenes.dart';
+import 'package:aeris/modelos/paso.dart';
 import 'package:aeris/modelos/protocolo.dart';
+import 'package:aeris/modelos/recuento.dart';
+import 'package:aeris/modelos/solucion.dart';
 import 'package:aeris/servicios/almacen.dart';
 
 /// Versión más moderna del formato de archivo que esta app sabe leer y escribir.
 ///
 /// - 1: el protocolo (o la copia) en JSON.
 /// - 2: además, un mapa "imagenes" con las fotos de los pasos en base64.
+/// - 3: además, pasos de tipo "solucion" (preparar tampones).
 ///
 /// Al subir este número, la app tiene que seguir leyendo TODAS las anteriores:
 /// hay archivos antiguos en correos y carpetas que no se van a actualizar.
-const versionFormato = 2;
+const versionFormato = 7;
 
-/// Se escribe la versión MÍNIMA que hace falta: un protocolo sin imágenes
-/// sale como versión 1, y así lo puede abrir alguien con una AeriS antigua.
-int formatoNecesario(Map<String, Uint8List> imagenes) => imagenes.isEmpty ? 1 : 2;
+/// Se escribe la versión MÍNIMA que hace falta: un protocolo sin imágenes ni
+/// soluciones sale como versión 1, y así lo puede abrir una AeriS antigua.
+/// Una AeriS de formato 2 no conoce el paso "solucion": si le llegara un
+/// archivo marcado como 2, fallaría con un error raro en vez de decir
+/// "actualiza la app". Lo mismo con los componentes que se pesan: una AeriS
+/// de formato 3 espera que todo componente tenga su "stock" (formato 4), y
+/// ninguna anterior a la 5 conoce el paso "recuento" ni, antes de la 6, el
+/// modo "por cantidad" de las soluciones, ni antes de la 7 la masa molar ni
+/// el ajuste por resuspensión.
+int formatoNecesario(Iterable<Protocolo> protocolos, Map<String, Uint8List> imagenes) {
+  final soluciones = [
+    for (final protocolo in protocolos)
+      for (final paso in protocolo.pasos)
+        if (paso is PasoSolucion) paso,
+  ];
+  final recuentos = [
+    for (final protocolo in protocolos)
+      for (final paso in protocolo.pasos)
+        if (paso is PasoRecuento) paso,
+  ];
+  // Pesar en molaridad y el ajuste por resuspensión son de la 7: una AeriS
+  // anterior calcularía de menos o leería mal el enum
+  if (soluciones.any((p) => p.componentes.any((c) => c.sePesa && c.final_.unidad.necesitaMasaMolar)) ||
+      recuentos.any((p) => p.ajuste != ModoAjuste.diluir)) {
+    return 7;
+  }
+  // Un modo nuevo rompe a una AeriS antigua al leer el enum: formato 6
+  if (soluciones.any((p) => p.modo == ModoVolumen.porCantidad)) return 6;
+  if (recuentos.isNotEmpty) return 5;
+  if (soluciones.any((p) => p.componentes.any((c) => c.sePesa))) return 4;
+  if (soluciones.isNotEmpty) return 3;
+  return imagenes.isEmpty ? 1 : 2;
+}
 
 /// Imágenes → texto. JSON no admite bytes, así que se pasan a base64:
 /// letras, números, + y /, unos 4 caracteres por cada 3 bytes.
@@ -79,7 +113,7 @@ String exportarProtocolo(Protocolo protocolo, {Map<String, Uint8List> imagenes =
   const codificador = JsonEncoder.withIndent('  '); // con sangría: legible por personas
   return codificador.convert({
     'aplicacion': 'AeriS',
-    'formato': formatoNecesario(imagenes),
+    'formato': formatoNecesario([protocolo], imagenes),
     'protocolo': protocolo.toJson(),
     if (imagenes.isNotEmpty) 'imagenes': codificarImagenes(imagenes),
   });

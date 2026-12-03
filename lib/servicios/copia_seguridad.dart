@@ -35,7 +35,7 @@ Future<String> crearCopia(Almacen almacen, {DateTime? ahora}) async {
   return codificador.convert({
     'aplicacion': 'AeriS',
     'tipo': tipoCopia,
-    'formato': formatoNecesario(imagenes),
+    'formato': formatoNecesario(protocolos, imagenes),
     'creada': (ahora ?? DateTime.now()).toIso8601String(),
     'protocolos': [for (final protocolo in protocolos) protocolo.toJson()],
     // Las más antiguas primero: al restaurar se crean en orden cronológico

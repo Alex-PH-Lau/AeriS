@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:aeris/modelos/imagenes.dart';
 import 'package:aeris/pantallas/widgets/imagen_guardada.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// Muestra el texto de un paso (Markdown) con su formato.
@@ -33,16 +34,14 @@ class TextoConFormato extends StatelessWidget {
       h1: base.copyWith(fontSize: tamano * 1.3, fontWeight: FontWeight.bold),
       h2: base.copyWith(fontSize: tamano * 1.2, fontWeight: FontWeight.bold),
       h3: base.copyWith(fontSize: tamano * 1.1, fontWeight: FontWeight.bold),
-      strong: const TextStyle(fontWeight: FontWeight.bold),
+      // **negrita** = fosforito: lo que no hay que pasar por alto
+      strong: TextStyle(fontWeight: FontWeight.bold, backgroundColor: EstiloCuaderno.of(context).fosforito),
       em: const TextStyle(fontStyle: FontStyle.italic),
       blockSpacing: Espacio.medio,
       // "> Importante": recuadro de aviso, como el recordatorio de las alertas
       blockquote: base.copyWith(color: colores.onErrorContainer, fontWeight: FontWeight.w600),
       blockquotePadding: const EdgeInsets.all(Espacio.normal),
-      blockquoteDecoration: BoxDecoration(
-        color: colores.errorContainer,
-        border: Border(left: BorderSide(color: colores.error, width: 6)),
-      ),
+      blockquoteDecoration: RecuadroAviso.decoracion(context),
     );
 
     return MarkdownBody(

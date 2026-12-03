@@ -47,6 +47,15 @@ Future<void> rellenarCalculo(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// Del paso 2 (cálculo) al 3. Los reactivos del mastermix no se han marcado,
+/// así que pregunta (lección 27): avanzar igualmente.
+Future<void> salirDelCalculo(WidgetTester tester) async {
+  await tester.tap(find.text('Siguiente'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Avanzar igualmente'));
+  await tester.pumpAndSettle();
+}
+
 /// De la lista al paso 4 de la electroforesis ("Correr el gel", 30 min).
 Future<void> irAlTemporizador(WidgetTester tester) async {
   await abrirProtocolo(tester, 'Electroforesis en gel de agarosa (V.2)');
@@ -138,8 +147,7 @@ void main() {
     // Mastermix: 3 tubos × 1,1 = 3,3; 20 µL × 3,3 = 66 µL
     expect(find.text('66.00'), findsOneWidget);
 
-    await tester.tap(find.text('Siguiente'));
-    await tester.pump();
+    await salirDelCalculo(tester);
     expect(find.text('Paso 3 de 5'), findsOneWidget);
   });
 
@@ -149,7 +157,8 @@ void main() {
     await rellenarCalculo(tester);
 
     // Paso 2 → 5
-    for (var i = 0; i < 3; i++) {
+    await salirDelCalculo(tester);
+    for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('Siguiente'));
       await tester.pump();
     }
@@ -170,8 +179,7 @@ void main() {
     await irAlCalculo(tester);
     await rellenarCalculo(tester);
 
-    await tester.tap(find.text('Siguiente')); // al paso 3
-    await tester.pump();
+    await salirDelCalculo(tester); // al paso 3
     await tester.tap(find.text('Anterior')); // de vuelta al 2
     await tester.pump();
 
@@ -268,7 +276,8 @@ void main() {
     await abrirPcr(tester);
     await irAlCalculo(tester);
     await rellenarCalculo(tester);
-    for (var i = 0; i < 3; i++) {
+    await salirDelCalculo(tester);
+    for (var i = 0; i < 2; i++) {
       await tester.tap(find.text('Siguiente'));
       await tester.pump();
     }
@@ -297,8 +306,7 @@ void main() {
     await abrirPcr(tester);
     await irAlCalculo(tester);
     await rellenarCalculo(tester);
-    await tester.tap(find.text('Siguiente')); // al paso 3
-    await tester.pump();
+    await salirDelCalculo(tester); // al paso 3
 
     // Salir sin terminar: ejecución → lista → inicio
     await tester.pageBack();

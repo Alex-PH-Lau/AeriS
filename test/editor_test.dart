@@ -58,7 +58,7 @@ void main() {
 
     expect(find.text('1. Moler el tejido'), findsOneWidget);
 
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar protocolo'));
     await tester.pumpAndSettle();
 
     // De vuelta en el inicio; el protocolo está guardado como V.1
@@ -85,14 +85,23 @@ void main() {
     expect(find.text('1. Centrifugar'), findsOneWidget); // la lista se actualiza al escribir
   });
 
+  testWidgets('Sin pasos no hay botón de guardar', (tester) async {
+    await abrirEditorNuevo(tester);
+    expect(find.text('Guardar protocolo'), findsNothing);
+    expect(find.text('Añadir paso'), findsOneWidget);
+  });
+
   testWidgets('Guardar con datos incompletos explica qué falta', (tester) async {
     await abrirEditorNuevo(tester);
+    await anadirPasoInstrucciones(tester);
+    await tester.tap(find.text('Guardar paso')); // un paso vacío, sin título ni texto
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar protocolo'));
     await tester.pumpAndSettle();
 
     expect(find.text('• El protocolo necesita un nombre.'), findsOneWidget);
-    expect(find.text('• Añade al menos un paso.'), findsOneWidget);
+    expect(find.text('• Paso 1: falta el título.'), findsOneWidget);
     expect(await almacenFalso.ultimasVersiones(), hasLength(2)); // no se ha guardado nada
   });
 
@@ -127,7 +136,7 @@ void main() {
     expect(find.text('Editar PCR estándar (V.1)'), findsOneWidget);
 
     await tester.enterText(campo('Nombre del protocolo'), 'PCR rápida');
-    await tester.tap(find.text('Guardar'));
+    await tester.tap(find.text('Guardar protocolo'));
     await tester.pumpAndSettle();
 
     expect(find.text('PCR rápida (V.2)'), findsOneWidget); // la lista ya muestra la V.2

@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Additional permission for app stores: see EXCEPCION_TIENDAS.md
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:aeris/pantallas/inicio.dart';
 import 'package:aeris/servicios/almacen.dart';
 import 'package:aeris/servicios/avisos.dart';
@@ -18,7 +20,17 @@ Future<void> main() async {
   await almacen.abrir();
   await _limpiar();
   await avisos.inicializar();
+  _registrarLicencias();
   runApp(const AerisApp());
+}
+
+/// La fuente de los títulos es OFL: su licencia viaja con la app y aparece en
+/// la página de licencias junto a las de los paquetes.
+void _registrarLicencias() {
+  LicenseRegistry.addLicense(() async* {
+    final texto = await rootBundle.loadString('assets/fuentes/OFL.txt');
+    yield LicenseEntryWithLineBreaks(['Libre Baskerville'], texto);
+  });
 }
 
 /// Mantenimiento al arrancar: si falla, la app arranca igual.

@@ -8,6 +8,7 @@ import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/paso.dart';
 import 'package:aeris/pantallas/cuaderno.dart';
 import 'package:aeris/servicios/almacen.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// Página del cuaderno de una ejecución terminada: solo lectura.
@@ -39,7 +40,7 @@ class PantallaDetalleEjecucion extends StatelessWidget {
       appBar: AppBar(
         title: Text(protocolo.nombreCompleto),
       ),
-      body: ListView(
+      body: Papel(child: ListView(
         padding: const EdgeInsets.all(Espacio.grande),
         children: [
           Text('Inicio: ${formatearFechaHora(ejecucion.inicio)}'),
@@ -80,7 +81,7 @@ class PantallaDetalleEjecucion extends StatelessWidget {
               ),
             ),
         ],
-      ),
+      )),
     );
   }
 

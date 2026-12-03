@@ -23,3 +23,9 @@ Pulsa **Guardar** arriba a la derecha (o **Ctrl+S** en el ordenador). Si falta a
 Al guardar cambios en un protocolo que ya existía, no se sobrescribe: se crea una **versión nueva**, por ejemplo *PCR estándar (V.2)*.
 
 > Las ejecuciones del cuaderno siguen ligadas a la versión exacta que usaste. Así siempre sabes qué protocolo seguiste aquel día.
+
+## Borrar un protocolo
+
+En **Mis protocolos**, el botón de la papelera borra el protocolo de la lista. Antes de borrar nada, AeriS te dice cuántas **ejecuciones del cuaderno** se van a perder con él, porque se borran también: están ligadas a ese protocolo y sin él no se podrían abrir.
+
+> Esto no se puede deshacer. Si lo que quieres es dejar de ver un protocolo pero conservar lo que hiciste con él, **compártelo a un archivo** antes de borrarlo: así lo puedes volver a importar cuando quieras.

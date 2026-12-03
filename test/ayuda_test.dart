@@ -63,9 +63,14 @@ void main() {
     await tester.tap(find.text('Ayuda'));
     await tester.pumpAndSettle();
 
+    // La lista crece con cada lección y en el móvil ya no cabe entera:
+    // se busca cada sección desplazando si hace falta
     for (final seccion in seccionesAyuda) {
+      await tester.scrollUntilVisible(find.text(seccion.titulo), 100);
       expect(find.text(seccion.titulo), findsOneWidget);
     }
+    // Volver arriba, que la lista se ha quedado al final
+    await tester.scrollUntilVisible(find.text(seccionesAyuda.first.titulo), -100);
 
     await tester.tap(find.text('El paso de cálculo'));
     await tester.pumpAndSettle();

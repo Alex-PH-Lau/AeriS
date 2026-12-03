@@ -48,6 +48,12 @@ class Ejecucion {
   final List<Muestra> muestras; // código y concentración de cada muestra
   final List<RegistroPaso> registros;
 
+  /// Cuántas repeticiones se han marcado en cada paso: índice → hechas.
+  final Map<int, int> repeticiones;
+
+  /// Reactivos ya añadidos en cada paso de cálculo: índice → nombres.
+  final Map<int, Set<String>> marcados;
+
   const Ejecucion({
     required this.protocoloId,
     required this.protocoloVersion,
@@ -57,12 +63,16 @@ class Ejecucion {
     this.valoresIntroducidos = const {},
     this.muestras = const [],
     this.registros = const [],
+    this.repeticiones = const {},
+    this.marcados = const {},
   });
 
   /// Devuelve una ejecución nueva con los datos introducidos actualizados.
   Ejecucion conDatos({
     Map<String, String>? valoresIntroducidos,
     List<Muestra>? muestras,
+    Map<int, int>? repeticiones,
+    Map<int, Set<String>>? marcados,
   }) {
     return Ejecucion(
       protocoloId: protocoloId,
@@ -73,6 +83,8 @@ class Ejecucion {
       valoresIntroducidos: valoresIntroducidos ?? this.valoresIntroducidos,
       muestras: muestras ?? this.muestras,
       registros: registros,
+      repeticiones: repeticiones ?? this.repeticiones,
+      marcados: marcados ?? this.marcados,
     );
   }
 
@@ -104,6 +116,8 @@ class Ejecucion {
           nota: nota,
         ),
       ],
+      repeticiones: repeticiones,
+      marcados: marcados,
     );
   }
 
@@ -118,6 +132,8 @@ class Ejecucion {
       valoresIntroducidos: valoresIntroducidos,
       muestras: muestras,
       registros: registros,
+      repeticiones: repeticiones,
+      marcados: marcados,
     );
   }
 
@@ -132,6 +148,11 @@ class Ejecucion {
       'valoresIntroducidos': valoresIntroducidos,
       'muestras': [for (final muestra in muestras) muestra.toJson()],
       'registros': [for (final registro in registros) registro.toJson()],
+      // Las claves de un objeto JSON son siempre texto: 3 → "3"
+      if (repeticiones.isNotEmpty)
+        'repeticiones': {for (final par in repeticiones.entries) '${par.key}': par.value},
+      if (marcados.isNotEmpty)
+        'marcados': {for (final par in marcados.entries) '${par.key}': par.value.toList()},
     };
   }
 
@@ -148,6 +169,14 @@ class Ejecucion {
       ),
       muestras: leerLista(json['muestras'], Muestra.fromJson),
       registros: leerLista(json['registros'], RegistroPaso.fromJson),
+      repeticiones: {
+        for (final par in (json['repeticiones'] as Map<String, dynamic>? ?? const {}).entries)
+          int.parse(par.key): par.value as int,
+      },
+      marcados: {
+        for (final par in (json['marcados'] as Map<String, dynamic>? ?? const {}).entries)
+          int.parse(par.key): {for (final nombre in par.value as List) nombre as String},
+      },
     );
   }
 }

@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:aeris/pantallas/widgets/texto_formato.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// Una sección de la ayuda. Su texto está en assets/ayuda/[id].md: así se
@@ -31,6 +32,8 @@ const seccionesAyuda = [
   SeccionAyuda('editar', 'Crear y editar protocolos', Icons.edit_note),
   SeccionAyuda('formato', 'Texto con formato e imágenes', Icons.text_format),
   SeccionAyuda('calculo', 'El paso de cálculo', Icons.calculate_outlined),
+  SeccionAyuda('solucion', 'El paso de solución', Icons.science_outlined),
+  SeccionAyuda('recuento', 'Contar en la cámara', Icons.grid_on),
   SeccionAyuda('cuaderno', 'Cuaderno y copias de seguridad', Icons.menu_book),
   SeccionAyuda('compartir', 'Compartir protocolos', Icons.share_outlined),
 ];
@@ -50,7 +53,7 @@ class _PantallaAyudaState extends State<PantallaAyuda> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Ayuda')),
-      body: SafeArea(
+      body: Papel(child: SafeArea(
         // El mismo patrón lista-detalle que el editor (lección 13)
         child: LayoutBuilder(
           builder: (context, restricciones) {
@@ -85,7 +88,7 @@ class _PantallaAyudaState extends State<PantallaAyuda> {
             );
           },
         ),
-      ),
+      )),
     );
   }
 }
@@ -124,7 +127,7 @@ class _PantallaSeccion extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(seccion.titulo)),
-      body: SafeArea(child: _ContenidoSeccion(seccion: seccion)),
+      body: Papel(child: SafeArea(child: _ContenidoSeccion(seccion: seccion))),
     );
   }
 }

@@ -226,11 +226,15 @@ class _EditorCalculoState extends State<EditorCalculo> {
         SeccionHerramientas(
           temporizador: paso.temporizador,
           alerta: paso.alerta,
+          repeticion: paso.repeticion,
           onTemporizador: (t) => _emitir(
             t == null ? paso.copiar(sinTemporizador: true) : paso.copiar(temporizador: t),
           ),
           onAlerta: (a) => _emitir(
             a == null ? paso.copiar(sinAlerta: true) : paso.copiar(alerta: a),
+          ),
+          onRepeticion: (r) => _emitir(
+            r == null ? paso.copiar(sinRepeticion: true) : paso.copiar(repeticion: r),
           ),
         ),
       ],

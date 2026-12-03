@@ -5,6 +5,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:aeris/modelos/paso.dart';
+import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
 /// Alerta de un paso crítico: ventana muy visible que no se cierra
@@ -20,6 +21,11 @@ Future<void> mostrarAlerta(BuildContext context, Alerta alerta) {
       canPop: false, // el botón atrás de Android no la cierra
       child: AlertDialog(
         backgroundColor: colores.errorContainer,
+        // Recuadro rojo, más grueso que el de los diálogos normales
+        shape: RoundedRectangleBorder(
+          borderRadius: radioCuaderno,
+          side: BorderSide(color: colores.error, width: 2),
+        ),
         icon: Icon(Icons.warning_amber_rounded, size: Medida.iconoAlerta, color: colores.error),
         title: Text(
           '¡Atención!',
@@ -100,6 +106,61 @@ Future<bool> confirmarAvanceConTemporizador(BuildContext context) async {
   return respuesta ?? false; // si se cierra tocando fuera, no avanzar
 }
 
+/// Avanzar sin haber marcado todas las repeticiones.
+Future<bool> confirmarAvanceConRepeticiones(
+  BuildContext context, {
+  required Repeticion repeticion,
+  required int hechas,
+}) async {
+  final nombre = repeticion.nombre.toLowerCase();
+  final respuesta = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(Icons.repeat, size: Medida.iconoAviso),
+      title: Text('Llevas $hechas de ${repeticion.veces}'),
+      content: Text('Faltan ${repeticion.veces - hechas} ($nombre). ¿Pasar al siguiente paso igualmente?'),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Quedarme'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Avanzar igualmente'),
+        ),
+      ],
+    ),
+  );
+  return respuesta ?? false;
+}
+
+/// Pregunta antes de salir de un paso con reactivos sin marcar.
+/// Devuelve true si hay que avanzar.
+Future<bool> confirmarAvanceConReactivos(
+  BuildContext context, {
+  required List<String> sinMarcar,
+}) async {
+  final respuesta = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: const Icon(Icons.checklist, size: Medida.iconoAviso),
+      title: const Text('Faltan reactivos por marcar'),
+      content: Text('Sin marcar: ${sinMarcar.join(', ')}. ¿Pasar al siguiente paso igualmente?'),
+      actions: [
+        OutlinedButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Quedarme'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text('Avanzar igualmente'),
+        ),
+      ],
+    ),
+  );
+  return respuesta ?? false;
+}
+
 /// Recordatorio permanente de la alerta dentro del paso, para poder releerla.
 class RecordatorioAlerta extends StatelessWidget {
   final Alerta alerta;
@@ -110,10 +171,7 @@ class RecordatorioAlerta extends StatelessWidget {
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
 
-    return Card(
-      color: colores.errorContainer,
-      child: Padding(
-        padding: const EdgeInsets.all(Espacio.normal),
+    return RecuadroAviso(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -130,7 +188,6 @@ class RecordatorioAlerta extends StatelessWidget {
             ),
           ],
         ),
-      ),
     );
   }
 }

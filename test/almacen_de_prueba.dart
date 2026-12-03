@@ -55,6 +55,16 @@ class AlmacenEnMemoria implements Almacen {
   }
 
   @override
+  Future<int> ejecucionesDeProtocolo(String id) async =>
+      ejecuciones.values.where((e) => e.protocoloId == id).length;
+
+  @override
+  Future<void> borrarProtocolo(String id) async {
+    _protocolos.removeWhere((p) => p.id == id);
+    ejecuciones.removeWhere((_, e) => e.protocoloId == id);
+  }
+
+  @override
   Future<int> crearEjecucion(Ejecucion ejecucion) async {
     final id = _siguienteId++;
     ejecuciones[id] = ejecucion;
