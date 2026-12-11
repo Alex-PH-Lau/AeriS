@@ -111,7 +111,7 @@ void main() {
       // Avanzar sin el agua: pregunta y dice cuál falta
       await tester.tap(find.text('Siguiente'));
       await tester.pumpAndSettle();
-      expect(find.text('Faltan reactivos por marcar'), findsOneWidget);
+      expect(find.text('Quedan casillas sin marcar'), findsOneWidget);
       expect(find.textContaining('ddH₂O'), findsWidgets);
       await tester.tap(find.text('Quedarme'));
       await tester.pumpAndSettle();

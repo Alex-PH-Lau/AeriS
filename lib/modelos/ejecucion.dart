@@ -5,6 +5,7 @@
 
 import 'package:aeris/modelos/calculo.dart';
 import 'package:aeris/modelos/json.dart';
+import 'package:aeris/modelos/protocolo.dart';
 
 enum EstadoEjecucion {
   enProceso('En proceso'),
@@ -179,4 +180,17 @@ class Ejecucion {
       },
     );
   }
+}
+
+/// Una ejecución guardada en el cuaderno, con su id y el protocolo que usó.
+class EntradaCuaderno {
+  final int id;
+  final Ejecucion ejecucion;
+  final Protocolo protocolo; // la versión exacta con la que se ejecutó
+
+  const EntradaCuaderno({
+    required this.id,
+    required this.ejecucion,
+    required this.protocolo,
+  });
 }

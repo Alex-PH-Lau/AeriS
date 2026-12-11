@@ -2,10 +2,23 @@
 
 Pulsa **Añadir protocolo nuevo** en el inicio. Escribe el **nombre** y añade los pasos con **Añadir paso**. Hay dos tipos:
 
-- **Instrucciones**: un título y un texto, con formato e imágenes.
+- **Instrucciones**: un título y un texto, con formato e imágenes, y **una lista para tachar** si quieres.
 - **Cálculo de reactivos**: el mastermix, con muestras y normalización del DNA (ver *El paso de cálculo*).
 
 Cada paso puede tener además un **temporizador** y una **alerta**.
+
+## La lista para tachar
+
+Cualquier paso de instrucciones puede llevar una lista de cosas que ir marcando al ejecutarlo: los reactivos que hay que sacar de la nevera antes de empezar, el material a esterilizar, los controles que hay que montar.
+
+En el editor, debajo del texto, con **Añadir casilla**. Al ejecutar el paso aparece con casillas: cada cosa que marcas se tacha, la siguiente se resalta, y arriba pone cuántas llevas. Si pulsas **Siguiente** con algo sin marcar, AeriS te avisa, pero te deja pasar.
+
+Dos cosas que conviene saber:
+
+- **No puede haber dos casillas con el mismo texto**, ni cambiando mayúsculas. Lo marcado se guarda por el texto, así que dos iguales serían la misma casilla y se tacharían juntas. El editor no deja guardar el protocolo hasta arreglarlo.
+- **Lo marcado se guarda en el cuaderno** con cada toque, igual que los reactivos de un mastermix. Si cierras la app a mitad, al volver sigue marcado.
+
+> Si lo que necesitas es una lista **con cantidades** (0,4 g de esto, 200 µL de aquello), lo que quieres es el paso **Preparar una solución**: ese la calcula él, y también sale con casillas.
 
 ## Ordenar y quitar pasos
 

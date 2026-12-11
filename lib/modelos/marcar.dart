@@ -24,7 +24,7 @@ List<String> filasParaMarcar(Paso paso, {required List<Muestra> muestras}) => sw
           for (final componente in p.componentes) componente.nombre,
           if (p.calcular(muestras: max(1, muestras.length)).volumenDisolvente > 1e-9) p.disolvente,
         ],
-      PasoInstrucciones() => const [],
+      PasoInstrucciones p => [for (final casilla in p.casillas) casilla.trim()],
   // En un recuento no se añade nada a ningún tubo: nada que marcar
   PasoRecuento() => const [],
     };

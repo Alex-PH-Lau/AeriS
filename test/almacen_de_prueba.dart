@@ -6,6 +6,7 @@
 import 'dart:typed_data';
 
 import 'package:aeris/modelos/ejecucion.dart';
+import 'package:aeris/modelos/nota.dart';
 import 'package:aeris/modelos/protocolo.dart';
 import 'package:aeris/servicios/almacen.dart';
 
@@ -15,6 +16,7 @@ import 'package:aeris/servicios/almacen.dart';
 class AlmacenEnMemoria implements Almacen {
   final List<Protocolo> _protocolos = [];
   final Map<int, Ejecucion> ejecuciones = {};
+  final Map<int, Nota> notasGuardadas = {};
   final Map<String, Uint8List> imagenes = {};
   int _siguienteId = 1;
 
@@ -62,6 +64,41 @@ class AlmacenEnMemoria implements Almacen {
   Future<void> borrarProtocolo(String id) async {
     _protocolos.removeWhere((p) => p.id == id);
     ejecuciones.removeWhere((_, e) => e.protocoloId == id);
+  }
+
+  @override
+  Future<int> crearNota(Nota nota) async {
+    final id = _siguienteId++;
+    notasGuardadas[id] = nota;
+    return id;
+  }
+
+  @override
+  Future<void> actualizarNota(int id, Nota nota) async {
+    notasGuardadas[id] = nota;
+  }
+
+  @override
+  Future<List<Nota>> notas() async {
+    // Con su id, como las devuelve la base de datos de verdad, y en el mismo
+    // orden: la más reciente primero
+    final lista = [
+      for (final par in notasGuardadas.entries)
+        Nota(
+          id: par.key,
+          fecha: par.value.fecha,
+          titulo: par.value.titulo,
+          texto: par.value.texto,
+          modificada: par.value.modificada,
+        ),
+    ];
+    lista.sort((a, b) => b.fecha.compareTo(a.fecha));
+    return lista;
+  }
+
+  @override
+  Future<void> borrarNota(int id) async {
+    notasGuardadas.remove(id);
   }
 
   @override

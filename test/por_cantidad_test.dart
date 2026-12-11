@@ -171,7 +171,7 @@ void main() {
       // Los cuatro reactivos están sin marcar, así que avisa (lección 27)
       await tester.tap(find.text('Siguiente'));
       await tester.pumpAndSettle();
-      expect(find.text('Faltan reactivos por marcar'), findsOneWidget);
+      expect(find.text('Quedan casillas sin marcar'), findsOneWidget);
       await tester.tap(find.text('Avanzar igualmente'));
       await tester.pumpAndSettle();
       expect(find.text('Paso 2 de 2'), findsOneWidget);

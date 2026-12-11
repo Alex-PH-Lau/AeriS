@@ -21,6 +21,7 @@ import 'package:aeris/pantallas/widgets/vista_repeticiones.dart';
 import 'package:aeris/pantallas/widgets/vista_solucion.dart';
 import 'package:aeris/pantallas/widgets/texto_formato.dart';
 import 'package:aeris/pantallas/widgets/avisos.dart';
+import 'package:aeris/pantallas/widgets/lista_para_marcar.dart';
 import 'package:aeris/pantallas/widgets/vista_calculo.dart';
 import 'package:aeris/pantallas/widgets/vista_recuento.dart';
 import 'package:aeris/pantallas/widgets/vista_temporizador.dart';
@@ -318,7 +319,7 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
     _guardar();
   }
 
-  /// Reactivos del paso [indice] que aún no se han marcado.
+  /// Casillas del paso [indice] que aún no se han marcado.
   List<String> _reactivosSinMarcar(int indice) {
     final hechos = marcados[indice] ?? const <String>{};
     return [
@@ -408,7 +409,7 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
     // Lo mismo con los reactivos: avisa, no bloquea
     final sinMarcar = _reactivosSinMarcar(pasoActual);
     if (sinMarcar.isNotEmpty) {
-      final avanzar = await confirmarAvanceConReactivos(context, sinMarcar: sinMarcar);
+      final avanzar = await confirmarAvanceConCasillas(context, sinMarcar: sinMarcar);
       if (!avanzar || !mounted) return;
     }
 
@@ -520,9 +521,25 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
                         const SizedBox(height: Espacio.normal),
                       ],
                       switch (paso) {
-                        PasoInstrucciones p => TextoConFormato(
-                            texto: p.texto,
-                            estilo: EstiloTexto.paso,
+                        PasoInstrucciones p => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextoConFormato(texto: p.texto, estilo: EstiloTexto.paso),
+                              if (p.casillas.isNotEmpty) ...[
+                                const SizedBox(height: Espacio.grande),
+                                ListaParaMarcar(
+                                  marcados: marcados[pasoActual] ?? const {},
+                                  onMarcar: (clave) => marcarReactivo(pasoActual, clave),
+                                  filas: [
+                                    for (final casilla in p.casillas)
+                                      FilaReceta(
+                                        clave: casilla.trim(),
+                                        nombre: casilla.trim(),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ],
                           ),
                         PasoCalculo p => VistaCalculo(
                             paso: p,

@@ -134,9 +134,10 @@ Future<bool> confirmarAvanceConRepeticiones(
   return respuesta ?? false;
 }
 
-/// Pregunta antes de salir de un paso con reactivos sin marcar.
+/// Pregunta antes de salir de un paso con casillas sin marcar: los reactivos
+/// de un mastermix o de un tampón, o la lista de un paso de instrucciones.
 /// Devuelve true si hay que avanzar.
-Future<bool> confirmarAvanceConReactivos(
+Future<bool> confirmarAvanceConCasillas(
   BuildContext context, {
   required List<String> sinMarcar,
 }) async {
@@ -144,7 +145,7 @@ Future<bool> confirmarAvanceConReactivos(
     context: context,
     builder: (dialogContext) => AlertDialog(
       icon: const Icon(Icons.checklist, size: Medida.iconoAviso),
-      title: const Text('Faltan reactivos por marcar'),
+      title: const Text('Quedan casillas sin marcar'),
       content: Text('Sin marcar: ${sinMarcar.join(', ')}. ¿Pasar al siguiente paso igualmente?'),
       actions: [
         OutlinedButton(

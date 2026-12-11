@@ -12,6 +12,8 @@ class FilaReceta {
   final String clave; // la que se guarda en el cuaderno al marcarla
   final String nombre;
   final String detalle; // concentración, "1 M → 150 mM"…
+  /// La cantidad de la derecha. Vacía en una lista de cosas que solo se
+  /// tachan, sin nada que pipetear ni pesar.
   final String volumen;
   final bool marcable; // la fila del total, por ejemplo, no se marca
 
@@ -23,7 +25,7 @@ class FilaReceta {
     required this.clave,
     required this.nombre,
     this.detalle = '',
-    required this.volumen,
+    this.volumen = '',
     this.marcable = true,
     this.icono,
   });
@@ -149,7 +151,9 @@ class _Fila extends StatelessWidget {
               ),
             ),
           // Lo que queda por pipetear, en fosforito; lo hecho, ya no
-          if (fila.marcable && !marcada)
+          if (fila.volumen.isEmpty)
+            const SizedBox.shrink()
+          else if (fila.marcable && !marcada)
             Fosforito(fila.volumen, estilo: estilo)
           else
             Text(fila.volumen, style: estilo),

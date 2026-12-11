@@ -34,6 +34,7 @@ const seccionesAyuda = [
   SeccionAyuda('calculo', 'El paso de cálculo', Icons.calculate_outlined),
   SeccionAyuda('solucion', 'El paso de solución', Icons.science_outlined),
   SeccionAyuda('recuento', 'Contar en la cámara', Icons.grid_on),
+  SeccionAyuda('notas', 'Notas del cuaderno', Icons.sticky_note_2_outlined),
   SeccionAyuda('cuaderno', 'Cuaderno y copias de seguridad', Icons.menu_book),
   SeccionAyuda('compartir', 'Compartir protocolos', Icons.share_outlined),
 ];

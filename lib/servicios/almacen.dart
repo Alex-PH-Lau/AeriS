@@ -9,21 +9,13 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as rutas;
 import 'package:sqflite/sqflite.dart';
 import 'package:aeris/modelos/ejecucion.dart';
+import 'package:aeris/modelos/nota.dart';
 import 'package:aeris/modelos/ejemplos.dart';
 import 'package:aeris/modelos/protocolo.dart';
 
-/// Una ejecución guardada en el cuaderno, con su id y el protocolo que usó.
-class EntradaCuaderno {
-  final int id;
-  final Ejecucion ejecucion;
-  final Protocolo protocolo; // la versión exacta con la que se ejecutó
-
-  const EntradaCuaderno({
-    required this.id,
-    required this.ejecucion,
-    required this.protocolo,
-  });
-}
+// EntradaCuaderno vivía aquí hasta la lección 34, y media app la importa de
+// este archivo: se reexporta para no tocar esos imports.
+export 'package:aeris/modelos/ejecucion.dart' show EntradaCuaderno;
 
 /// Lo que AeriS necesita guardar y leer, sin detalles de ninguna base de datos.
 /// La app usa [AlmacenSqlite]; los tests de pantallas, una versión en memoria.
@@ -56,6 +48,16 @@ abstract class Almacen {
   Future<List<EntradaCuaderno>> cuaderno();
 
   Future<void> borrarEjecucion(int id);
+
+  /// Guarda una nota nueva y devuelve su id.
+  Future<int> crearNota(Nota nota);
+
+  Future<void> actualizarNota(int id, Nota nota);
+
+  /// Todas las notas, la más reciente primero.
+  Future<List<Nota>> notas();
+
+  Future<void> borrarNota(int id);
 
   /// Guarda una imagen (bytes de un JPEG o PNG). Si el id ya existe, la reemplaza.
   Future<void> guardarImagen(String id, Uint8List datos);
@@ -108,7 +110,7 @@ class AlmacenSqlite implements Almacen {
       options: OpenDatabaseOptions(
         // Versión del ESQUEMA (las tablas). Al subirla, onUpgrade adapta
         // las bases de datos que ya existen en los dispositivos.
-        version: 2,
+        version: 3,
         singleInstance: _instanciaUnica,
         // SQLite no comprueba las claves foráneas si no se le pide
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -145,6 +147,7 @@ class AlmacenSqlite implements Almacen {
     ''');
 
     await _crearTablaImagenes(db);
+    await _crearTablaNotas(db);
 
     for (final protocolo in protocolosIniciales) {
       await db.insert('protocolos', _filaProtocolo(protocolo));
@@ -158,7 +161,23 @@ class AlmacenSqlite implements Almacen {
     if (versionAntigua < 2) {
       await _crearTablaImagenes(db); // lección 18: imágenes en los pasos
     }
-    // if (versionAntigua < 3) { ... } cuando haga falta
+    if (versionAntigua < 3) {
+      await _crearTablaNotas(db); // lección 34: notas libres del cuaderno
+    }
+  }
+
+  /// Las notas libres del cuaderno. No apuntan a ningún protocolo, así que no
+  /// tienen clave ajena: una nota se escribe sin que haya nada ejecutándose.
+  Future<void> _crearTablaNotas(Database db) async {
+    await db.execute('''
+      CREATE TABLE notas (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        fecha       TEXT NOT NULL,
+        titulo      TEXT NOT NULL,
+        texto       TEXT NOT NULL,
+        modificada  TEXT NOT NULL
+      )
+    ''');
   }
 
   /// Las imágenes van en su propia tabla, una fila por imagen: Android no puede
@@ -299,6 +318,41 @@ class AlmacenSqlite implements Almacen {
           protocolo: _leerProtocolo(fila['protocolo']),
         ),
     ];
+  }
+
+  Map<String, Object?> _filaNota(Nota nota) => {
+        'fecha': nota.fecha.toIso8601String(),
+        'titulo': nota.titulo,
+        'texto': nota.texto,
+        'modificada': nota.modificada.toIso8601String(),
+      };
+
+  @override
+  Future<int> crearNota(Nota nota) => _bd.insert('notas', _filaNota(nota));
+
+  @override
+  Future<void> actualizarNota(int id, Nota nota) async {
+    await _bd.update('notas', _filaNota(nota), where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<List<Nota>> notas() async {
+    final filas = await _bd.query('notas', orderBy: 'fecha DESC, id DESC');
+    return [
+      for (final fila in filas)
+        Nota(
+          id: fila['id'] as int,
+          fecha: DateTime.parse(fila['fecha'] as String),
+          titulo: fila['titulo'] as String,
+          texto: fila['texto'] as String,
+          modificada: DateTime.parse(fila['modificada'] as String),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> borrarNota(int id) async {
+    await _bd.delete('notas', where: 'id = ?', whereArgs: [id]);
   }
 
   @override

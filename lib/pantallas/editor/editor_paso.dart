@@ -52,6 +52,11 @@ class _EditorInstrucciones extends StatelessWidget {
           onCambio: (texto) => onCambio(paso.copiar(texto: texto)),
         ),
         const SizedBox(height: Espacio.extra),
+        EditorCasillas(
+          casillas: paso.casillas,
+          onCambio: (casillas) => onCambio(paso.copiar(casillas: casillas)),
+        ),
+        const SizedBox(height: Espacio.extra),
         SeccionHerramientas(
           temporizador: paso.temporizador,
           alerta: paso.alerta,
@@ -275,4 +280,87 @@ class CampoNumero extends StatelessWidget {
       },
     );
   }
+}
+
+
+/// La lista de cosas que se van tachando al ejecutar el paso: los reactivos
+/// que hay que sacar, el material a esterilizar, los controles a montar.
+///
+/// Con estado propio porque cada línea es un campo de texto: hace falta una
+/// clave estable para que al quitar una no se le cambie el texto a las demás.
+class EditorCasillas extends StatefulWidget {
+  final List<String> casillas;
+  final ValueChanged<List<String>> onCambio;
+
+  const EditorCasillas({super.key, required this.casillas, required this.onCambio});
+
+  @override
+  State<EditorCasillas> createState() => _EditorCasillasState();
+}
+
+class _EditorCasillasState extends State<EditorCasillas> {
+  int _contador = 0;
+  late final List<_Casilla> _casillas = [
+    for (final texto in widget.casillas) _Casilla(_contador++, texto),
+  ];
+
+  void _cambiar(VoidCallback cambio) {
+    setState(cambio);
+    widget.onCambio([for (final casilla in _casillas) casilla.texto]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Lista para tachar (opcional)', style: tema.textTheme.titleLarge),
+        Text(
+          'Al ejecutar el paso aparece con casillas, y AeriS avisa si pasas al '
+          'siguiente con algo sin marcar.',
+          style: tema.textTheme.bodyMedium,
+        ),
+        const SizedBox(height: Espacio.medio),
+        for (var i = 0; i < _casillas.length; i++)
+          Padding(
+            key: ValueKey(_casillas[i].clave),
+            padding: const EdgeInsets.only(bottom: Espacio.pequeno),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    initialValue: _casillas[i].texto,
+                    decoration: InputDecoration(labelText: 'Casilla ${i + 1}'),
+                    textCapitalization: TextCapitalization.sentences,
+                    onChanged: (texto) => _cambiar(() => _casillas[i].texto = texto),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => _cambiar(() => _casillas.removeAt(i)),
+                  icon: const Icon(Icons.delete_outline),
+                  iconSize: Medida.icono,
+                  tooltip: 'Quitar la casilla ${i + 1}',
+                ),
+              ],
+            ),
+          ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => _cambiar(() => _casillas.add(_Casilla(_contador++, ''))),
+            icon: const Icon(Icons.add),
+            label: const Text('Añadir casilla'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Casilla {
+  final int clave;
+  String texto;
+  _Casilla(this.clave, this.texto);
 }

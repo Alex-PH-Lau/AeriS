@@ -171,7 +171,7 @@ class BorradorProtocolo {
         PasoCalculo p => p.problemas(),
         PasoSolucion p => p.problemas(),
         PasoRecuento p => p.problemas(),
-        PasoInstrucciones() => const <String>[],
+        PasoInstrucciones p => p.problemas(),
       };
       for (final problema in problemasDelPaso) {
         lista.add('Paso $numero: $problema');

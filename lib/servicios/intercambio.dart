@@ -23,7 +23,7 @@ import 'package:aeris/servicios/almacen.dart';
 ///
 /// Al subir este número, la app tiene que seguir leyendo TODAS las anteriores:
 /// hay archivos antiguos en correos y carpetas que no se van a actualizar.
-const versionFormato = 7;
+const versionFormato = 9;
 
 /// Se escribe la versión MÍNIMA que hace falta: un protocolo sin imágenes ni
 /// soluciones sale como versión 1, y así lo puede abrir una AeriS antigua.
@@ -34,7 +34,20 @@ const versionFormato = 7;
 /// ninguna anterior a la 5 conoce el paso "recuento" ni, antes de la 6, el
 /// modo "por cantidad" de las soluciones, ni antes de la 7 la masa molar ni
 /// el ajuste por resuspensión.
-int formatoNecesario(Iterable<Protocolo> protocolos, Map<String, Uint8List> imagenes) {
+int formatoNecesario(
+  Iterable<Protocolo> protocolos,
+  Map<String, Uint8List> imagenes, {
+  /// Solo para las copias de seguridad: una AeriS anterior a la 8 ignoraría
+  /// las notas en silencio, y el cuaderno quedaría a medias sin avisar.
+  bool conNotas = false,
+}) {
+  if (conNotas) return 8;
+  // Una AeriS anterior se dejaría las casillas sin avisar, y el paso parecería
+  // completo cuando no lo está
+  final conCasillas = protocolos.any((p) => p.pasos.any(
+        (paso) => paso is PasoInstrucciones && paso.casillas.isNotEmpty,
+      ));
+  if (conCasillas) return 9;
   final soluciones = [
     for (final protocolo in protocolos)
       for (final paso in protocolo.pasos)

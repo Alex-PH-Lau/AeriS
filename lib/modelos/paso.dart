@@ -96,21 +96,44 @@ sealed class Paso {
 }
 
 class PasoInstrucciones extends Paso {
-  final String texto; // más adelante: texto con formato e imágenes
+  final String texto; // Markdown
+
+  /// Cosas que ir tachando mientras se hace el paso: los reactivos que hay
+  /// que sacar de la nevera, el material a esterilizar, los controles a
+  /// montar. Vacía = el paso es solo texto.
+  final List<String> casillas;
 
   const PasoInstrucciones({
     required super.titulo,
     required this.texto,
+    this.casillas = const [],
     super.temporizador,
     super.alerta,
     super.repeticion,
   });
+
+  /// Lo que falta para que el paso valga.
+  List<String> problemas() {
+    final lista = <String>[];
+    final vistas = <String>{};
+    for (var i = 0; i < casillas.length; i++) {
+      final texto = casillas[i].trim();
+      if (texto.isEmpty) {
+        lista.add('Casilla ${i + 1}: falta el texto.');
+      } else if (!vistas.add(texto.toLowerCase())) {
+        // Lo marcado se guarda por su texto: dos iguales serían la misma
+        lista.add('Casilla ${i + 1}: "$texto" está repetida.');
+      }
+    }
+    return lista;
+  }
 
   @override
   Map<String, dynamic> toJson() => {
         'tipo': 'instrucciones',
         ..._comunesJson(),
         'texto': texto,
+        if (casillas.isNotEmpty) 'casillas': casillas,
       };
 
   /// Copia con cambios. Como `null` ya significa "no cambiar", para QUITAR
@@ -118,6 +141,7 @@ class PasoInstrucciones extends Paso {
   PasoInstrucciones copiar({
     String? titulo,
     String? texto,
+    List<String>? casillas,
     Temporizador? temporizador,
     Alerta? alerta,
     Repeticion? repeticion,
@@ -128,6 +152,7 @@ class PasoInstrucciones extends Paso {
     return PasoInstrucciones(
       titulo: titulo ?? this.titulo,
       texto: texto ?? this.texto,
+      casillas: casillas ?? this.casillas,
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
       repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
@@ -137,6 +162,10 @@ class PasoInstrucciones extends Paso {
   factory PasoInstrucciones.fromJson(Map<String, dynamic> json) => PasoInstrucciones(
         titulo: json['titulo'] as String,
         texto: json['texto'] as String,
+        casillas: switch (json['casillas']) {
+          final List lista => [for (final casilla in lista) casilla as String],
+          _ => const [], // protocolos de antes de la lección 36
+        },
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
         repeticion: Paso._leerRepeticion(json),
