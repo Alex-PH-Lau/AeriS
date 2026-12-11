@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as rutas;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:aeris/modelos/cita.dart';
 import 'package:aeris/modelos/ejemplos.dart';
 import 'package:aeris/modelos/formato.dart';
 import 'package:aeris/modelos/imagenes.dart';
@@ -176,6 +177,68 @@ void main() {
       expect((await nueva.ultimasVersiones()).single.nombre, pcrEstandar.nombre); // lo de antes sigue
       await nueva.guardarImagen('img-1', pngDePrueba); // y ya hay sitio para imágenes
       expect(await nueva.imagen('img-1'), pngDePrueba);
+      // Y las tablas de las lecciones siguientes también están, con sus
+      // columnas: una cita con fecha límite se guarda y se lee entera
+      await nueva.crearCita(Cita(
+        cuando: DateTime(2026, 12, 18),
+        tipo: TipoFecha.antesDe,
+        titulo: 'Mandar las placas',
+      ));
+      expect((await nueva.citas()).single.tipo, TipoFecha.antesDe);
+      await nueva.cerrar();
+    });
+
+    test('Migración: la tabla de citas de la 38 gana la columna del tipo', () async {
+      final carpeta = await Directory.systemTemp.createTemp('aeris_test_');
+      addTearDown(() => carpeta.delete(recursive: true));
+      final ruta = rutas.join(carpeta.path, 'v4.db');
+
+      // Una base de datos de la lección 38: la tabla citas SIN columna tipo.
+      // Este es el único camino que ejecuta el ALTER TABLE, así que si no se
+      // prueba aquí no se prueba en ningún sitio
+      final antigua = await databaseFactoryFfi.openDatabase(
+        ruta,
+        options: OpenDatabaseOptions(
+          version: 4,
+          onCreate: (db, version) async {
+            await db.execute(
+              'CREATE TABLE protocolos (id TEXT NOT NULL, version INTEGER NOT NULL, '
+              'nombre TEXT NOT NULL, creado TEXT NOT NULL, contenido TEXT NOT NULL, '
+              'PRIMARY KEY (id, version))',
+            );
+            await db.execute(
+              'CREATE TABLE citas (id INTEGER PRIMARY KEY AUTOINCREMENT, '
+              'cuando TEXT NOT NULL, titulo TEXT NOT NULL, protocoloId TEXT, '
+              'nota TEXT NOT NULL, hecha TEXT)',
+            );
+            await db.insert('citas', {
+              'cuando': DateTime(2026, 12, 14).toIso8601String(),
+              'titulo': 'Subcultivar',
+              'nota': '',
+            });
+          },
+        ),
+      );
+      await antigua.close();
+
+      final nueva = AlmacenSqlite(fabrica: databaseFactoryFfi, ruta: ruta, instanciaUnica: false);
+      await nueva.abrir();
+
+      // La cita que ya estaba es de día exacto: es lo que significaba
+      final vieja = (await nueva.citas()).single;
+      expect(vieja.titulo, 'Subcultivar');
+      expect(vieja.tipo, TipoFecha.eseDia);
+
+      // Y ahora se pueden guardar fechas límite
+      await nueva.crearCita(Cita(
+        cuando: DateTime(2026, 12, 18),
+        tipo: TipoFecha.antesDe,
+        titulo: 'Mandar las placas',
+      ));
+      expect(
+        (await nueva.citas()).map((c) => c.tipo),
+        [TipoFecha.eseDia, TipoFecha.antesDe],
+      );
       await nueva.cerrar();
     });
   });

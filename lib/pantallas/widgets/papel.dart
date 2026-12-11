@@ -147,3 +147,54 @@ class RecuadroAviso extends StatelessWidget {
     );
   }
 }
+
+/// Contenido de un botón ancho: el icono pegado a la IZQUIERDA, dentro de un
+/// cuadrado, y el texto centrado en lo que queda.
+///
+/// Los constructores `.icon` de Flutter centran el grupo icono+texto entero,
+/// así que en botones de ancho completo el icono acaba a una distancia
+/// distinta del borde en cada uno, según lo largo que sea su texto: una
+/// columna de botones queda con el borde izquierdo desigual, y al estrechar la
+/// ventana se nota más porque el texto largo se parte y el corto no. Con esto,
+/// los iconos forman columna y el texto va centrado en su mitad.
+///
+/// No sirve para una pareja simétrica como "Anterior | Siguiente", donde las
+/// flechas apuntan hacia fuera y el grupo centrado es justo lo que se quiere.
+class ContenidoBoton extends StatelessWidget {
+  final IconData icono;
+  final String texto;
+
+  /// Lado del cuadrado del icono: la altura del botón, para que sea cuadrado.
+  final double cuadrado;
+
+  /// Explícito y no heredado del ButtonStyle: no todas las versiones de
+  /// Flutter propagan `iconSize` a un hijo puesto a mano.
+  final double tamanoIcono;
+
+  const ContenidoBoton({
+    super.key,
+    required this.icono,
+    required this.texto,
+    this.cuadrado = Medida.botonPrincipal,
+    this.tamanoIcono = Medida.icono,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox.square(
+          dimension: cuadrado,
+          child: Center(child: Icon(icono, size: tamanoIcono)),
+        ),
+        Expanded(
+          child: Padding(
+            // A la izquierda, un poco de aire para que no toque el icono
+            padding: const EdgeInsets.only(left: Espacio.pequeno, right: Espacio.normal),
+            child: Text(texto, textAlign: TextAlign.start),
+          ),
+        ),
+      ],
+    );
+  }
+}

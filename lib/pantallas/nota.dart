@@ -239,13 +239,13 @@ class _PantallaNotaState extends State<PantallaNota> {
                     top: false,
                     child: Padding(
                       padding: const EdgeInsets.all(Espacio.normal),
-                      child: FilledButton.icon(
+                      child: FilledButton(
                         onPressed: _guardando ? null : _guardar,
-                        icon: const Icon(Icons.save),
-                        label: const Text('Guardar nota'),
                         style: FilledButton.styleFrom(
                           minimumSize: const Size.fromHeight(Medida.botonPrincipal),
+                          padding: EdgeInsets.zero,
                         ),
+                        child: const ContenidoBoton(icono: Icons.save, texto: 'Guardar nota'),
                       ),
                     ),
                   ),

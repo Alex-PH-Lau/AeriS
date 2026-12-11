@@ -23,7 +23,12 @@ import 'almacen_de_prueba.dart';
 void main() {
   final hoy = DateTime(2026, 5, 10, 9);
 
+  // Las citas llevan hora: a las 9 de la mañana
   DateTime dentroDe(int dias) => DateTime(2026, 5, 10 + dias, 9);
+
+  // El día de la agenda es el día pelado, a medianoche: es lo que devuelven
+  // diaEnLaAgenda y las claves de agendaPorDia
+  DateTime elDia(int dias) => DateTime(2026, 5, 10 + dias);
 
   Cita cita(int dias, String titulo, {int? id, String? protocoloId}) => Cita(
         id: id,
@@ -42,7 +47,7 @@ void main() {
   group('en qué día sale cada cosa', () {
     test('un día exacto sale su día', () {
       final item = ItemCita(cita(4, 'Sembrar', id: 1));
-      expect(diaEnLaAgenda(item, hoy), dentroDe(4));
+      expect(diaEnLaAgenda(item, hoy), elDia(4));
       expect(estaAtrasado(item, hoy), isFalse);
     });
 
@@ -122,7 +127,7 @@ void main() {
         cita(3, 'El miércoles', id: 3),
       ]);
       final grupos = agruparAgenda(items, hoy);
-      expect(grupos.map((g) => g.dia), [null, dentroDe(3), dentroDe(20)]);
+      expect(grupos.map((g) => g.dia), [null, elDia(3), elDia(20)]);
       expect(grupos.first.items.single.titulo, 'Atrasada');
     });
 
@@ -134,7 +139,7 @@ void main() {
       final grupos = agruparAgenda(items, hoy);
       // La lista va ordenada por fecha (el límite es el último), pero el día
       // en el que sale es hoy: hay que agrupar por clave, no en un barrido
-      expect(grupos.map((g) => g.dia), [soloElDia(hoy), dentroDe(2)]);
+      expect(grupos.map((g) => g.dia), [soloElDia(hoy), elDia(2)]);
       expect(grupos.first.items.single.titulo, 'Antes de fin de mes');
     });
 
@@ -146,10 +151,10 @@ void main() {
         cita(-3, 'Vencida', id: 4),
       ]);
       final porDia = agendaPorDia(items, hoy);
-      expect(porDia[dentroDe(2)], 2);
+      expect(porDia[elDia(2)], 2);
       expect(porDia[soloElDia(hoy)], 1); // la fecha límite
-      expect(porDia[dentroDe(-3)], 1); // lo vencido se queda en su día real
-      expect(porDia[dentroDe(9)], isNull);
+      expect(porDia[elDia(-3)], 1); // lo vencido se queda en su día real
+      expect(porDia[elDia(9)], isNull);
     });
   });
 
@@ -178,8 +183,8 @@ void main() {
   test('las cabeceras de los días', () {
     expect(cabeceraDeDia(null, hoy), 'Atrasado');
     expect(cabeceraDeDia(soloElDia(hoy), hoy), 'Hoy · 10 de mayo');
-    expect(cabeceraDeDia(dentroDe(1), hoy), 'Mañana · 11 de mayo');
-    expect(cabeceraDeDia(dentroDe(5), hoy), formatearDiaLargo(dentroDe(5)));
+    expect(cabeceraDeDia(elDia(1), hoy), 'Mañana · 11 de mayo');
+    expect(cabeceraDeDia(elDia(5), hoy), formatearDiaLargo(elDia(5)));
   });
 
   test('el pie de una cita dice lo que queda', () {

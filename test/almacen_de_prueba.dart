@@ -87,6 +87,7 @@ class AlmacenEnMemoria implements Almacen {
         Cita(
           id: par.key,
           cuando: par.value.cuando,
+          tipo: par.value.tipo,
           titulo: par.value.titulo,
           protocoloId: par.value.protocoloId,
           nota: par.value.nota,

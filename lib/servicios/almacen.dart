@@ -121,7 +121,7 @@ class AlmacenSqlite implements Almacen {
       options: OpenDatabaseOptions(
         // Versión del ESQUEMA (las tablas). Al subirla, onUpgrade adapta
         // las bases de datos que ya existen en los dispositivos.
-        version: 4,
+        version: 5,
         singleInstance: _instanciaUnica,
         // SQLite no comprueba las claves foráneas si no se le pide
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -179,6 +179,22 @@ class AlmacenSqlite implements Almacen {
     if (versionAntigua < 4) {
       await _crearTablaCitas(db); // lección 38: la agenda
     }
+    // Lección 39: día exacto o fecha límite. OJO con el `>= 4`: una base de
+    // datos anterior acaba de crear la tabla en el paso de arriba, y
+    // _crearTablaCitas ya trae la columna, así que el ALTER sobraría y daría
+    // "duplicate column name". Solo hace falta para una tabla que se creó con
+    // la versión de la lección 38, es decir, si ya estaba en la 4.
+    //
+    // La regla general: una migración se ejecuta contra el código de HOY, no
+    // contra el que la escribió. Si un paso usa una función que luego cambia,
+    // los pasos siguientes tienen que saber qué forma están parcheando.
+    if (versionAntigua >= 4 && versionAntigua < 5) {
+      // Las citas que ya hubiera son de día exacto, que es lo que
+      // significaban cuando se guardaron
+      await db.execute(
+        "ALTER TABLE citas ADD COLUMN tipo TEXT NOT NULL DEFAULT 'eseDia'",
+      );
+    }
   }
 
   /// Las notas libres del cuaderno. No apuntan a ningún protocolo, así que no
@@ -203,6 +219,7 @@ class AlmacenSqlite implements Almacen {
       CREATE TABLE citas (
         id          INTEGER PRIMARY KEY AUTOINCREMENT,
         cuando      TEXT NOT NULL,
+        tipo        TEXT NOT NULL DEFAULT 'eseDia',
         titulo      TEXT NOT NULL,
         protocoloId TEXT,
         nota        TEXT NOT NULL,
@@ -388,6 +405,7 @@ class AlmacenSqlite implements Almacen {
 
   Map<String, Object?> _filaCita(Cita cita) => {
         'cuando': cita.cuando.toIso8601String(),
+        'tipo': cita.tipo.name,
         'titulo': cita.titulo,
         'protocoloId': cita.protocoloId,
         'nota': cita.nota,
@@ -410,6 +428,10 @@ class AlmacenSqlite implements Almacen {
         Cita(
           id: fila['id'] as int,
           cuando: DateTime.parse(fila['cuando'] as String),
+          tipo: TipoFecha.values.firstWhere(
+            (t) => t.name == fila['tipo'],
+            orElse: () => TipoFecha.eseDia,
+          ),
           titulo: fila['titulo'] as String,
           protocoloId: fila['protocoloId'] as String?,
           nota: fila['nota'] as String? ?? '',

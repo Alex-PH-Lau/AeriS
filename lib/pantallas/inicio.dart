@@ -156,16 +156,24 @@ class BotonInicio extends StatelessWidget {
       // Letra de imprenta, como el resto de botones, pero algo más grande
       textStyle: WidgetStatePropertyAll(Theme.of(context).textTheme.labelLarge?.copyWith(fontSize: 22)),
       iconSize: const WidgetStatePropertyAll(Medida.iconoGrande),
+      // Sin margen interno: el cuadrado del icono empieza en el borde
+      padding: const WidgetStatePropertyAll(EdgeInsets.zero),
     );
-    final icon = Icon(icono);
-    final label = Text(texto);
+    // Contenido a mano, y no `.icon`: así los iconos de los cinco botones
+    // forman columna en vez de bailar con lo largo que sea cada texto
+    final contenido = ContenidoBoton(
+      icono: icono,
+      texto: texto,
+      cuadrado: Medida.botonGrande,
+      tamanoIcono: Medida.iconoGrande,
+    );
 
     return SizedBox(
       width: double.infinity,
       height: Medida.botonGrande,
       child: secundario
-          ? OutlinedButton.icon(style: estilo, onPressed: onPressed, icon: icon, label: label)
-          : FilledButton.icon(style: estilo, onPressed: onPressed, icon: icon, label: label),
+          ? OutlinedButton(style: estilo, onPressed: onPressed, child: contenido)
+          : FilledButton(style: estilo, onPressed: onPressed, child: contenido),
     );
   }
 }

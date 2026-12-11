@@ -7,6 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:aeris/modelos/cita.dart';
 import 'package:aeris/modelos/ejecucion.dart';
 import 'package:aeris/modelos/ejemplos.dart';
 import 'package:aeris/servicios/almacen.dart';
@@ -116,6 +117,58 @@ void main() {
         inicio: DateTime(2026, 11, 22),
       );
       await expectLater(bd.crearEjecucion(huerfana), throwsA(isA<DatabaseException>()));
+    });
+  });
+
+  group('Citas', () {
+    // Este grupo existe porque una cita se guardó una vez perdiendo el tipo:
+    // el campo estaba en el modelo y en el JSON, pero no había columna
+    test('Una cita va y vuelve con todos sus campos', () async {
+      final id = await bd.crearCita(Cita(
+        cuando: DateTime(2026, 12, 18, 9),
+        tipo: TipoFecha.antesDe,
+        titulo: 'Mandar las placas',
+        protocoloId: pcrEstandar.id,
+        nota: 'Al servicio de secuenciación',
+      ));
+
+      final guardada = (await bd.citas()).single;
+      expect(guardada.id, id);
+      expect(guardada.cuando, DateTime(2026, 12, 18, 9));
+      expect(guardada.tipo, TipoFecha.antesDe);
+      expect(guardada.titulo, 'Mandar las placas');
+      expect(guardada.protocoloId, pcrEstandar.id);
+      expect(guardada.nota, 'Al servicio de secuenciación');
+      expect(guardada.pendiente, isTrue);
+    });
+
+    test('Marcarla como hecha y borrarla', () async {
+      final id = await bd.crearCita(
+        Cita(cuando: DateTime(2026, 12, 18), titulo: 'Subcultivar'),
+      );
+      final hecha = DateTime(2026, 12, 18, 11, 30);
+      await bd.actualizarCita(id, (await bd.citas()).single.copiar(hecha: hecha));
+      expect((await bd.citas()).single.hecha, hecha);
+
+      await bd.borrarCita(id);
+      expect(await bd.citas(), isEmpty);
+    });
+
+    test('Una cita sobrevive a que se borre su protocolo', () async {
+      await bd.crearCita(Cita(
+        cuando: DateTime(2026, 12, 18),
+        titulo: 'Repetir la PCR',
+        protocoloId: pcrEstandar.id,
+      ));
+      // Sin clave ajena a propósito: la cita se queda como recordatorio
+      await bd.borrarProtocolo(pcrEstandar.id);
+      expect((await bd.citas()).single.titulo, 'Repetir la PCR');
+    });
+
+    test('Las citas salen con la más próxima primero', () async {
+      await bd.crearCita(Cita(cuando: DateTime(2026, 12, 20), titulo: 'Después'));
+      await bd.crearCita(Cita(cuando: DateTime(2026, 12, 14), titulo: 'Antes'));
+      expect((await bd.citas()).map((c) => c.titulo), ['Antes', 'Después']);
     });
   });
 }

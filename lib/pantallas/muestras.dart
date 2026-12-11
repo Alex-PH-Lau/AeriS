@@ -153,11 +153,16 @@ class _PantallaMuestrasState extends State<PantallaMuestras> {
               ),
               Padding(
                 padding: const EdgeInsets.all(Espacio.grande),
-                child: FilledButton.icon(
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(Medida.botonPrincipal)),
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(Medida.botonPrincipal),
+                    padding: EdgeInsets.zero,
+                  ),
                   onPressed: () => Navigator.pop(context, _lista),
-                  icon: const Icon(Icons.check),
-                  label: Text('Listo (${_filas.length} ${_filas.length == 1 ? 'muestra' : 'muestras'})'),
+                  child: ContenidoBoton(
+                    icono: Icons.check,
+                    texto: 'Listo (${_filas.length} ${_filas.length == 1 ? 'muestra' : 'muestras'})',
+                  ),
                 ),
               ),
             ],
