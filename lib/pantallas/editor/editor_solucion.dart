@@ -184,11 +184,15 @@ class _EditorSolucionState extends State<EditorSolucion> {
           temporizador: paso.temporizador,
           alerta: paso.alerta,
           repeticion: paso.repeticion,
+          espera: paso.espera,
           onTemporizador: (t) =>
               _emitir(t == null ? paso.copiar(sinTemporizador: true) : paso.copiar(temporizador: t)),
           onAlerta: (a) => _emitir(a == null ? paso.copiar(sinAlerta: true) : paso.copiar(alerta: a)),
           onRepeticion: (r) => _emitir(
             r == null ? paso.copiar(sinRepeticion: true) : paso.copiar(repeticion: r),
+          ),
+          onEspera: (e) => _emitir(
+            e == null ? paso.copiar(sinEspera: true) : paso.copiar(espera: e),
           ),
         ),
       ],

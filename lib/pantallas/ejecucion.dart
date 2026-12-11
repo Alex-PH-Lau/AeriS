@@ -78,6 +78,12 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
       for (final MapEntry(:key, :value) in anterior.ejecucion.marcados.entries) {
         marcados[key] = Set.of(value);
       }
+      // Si estaba aparcada, vuelve a estar en marcha y se olvida la fecha
+      if (anterior.ejecucion.estado == EstadoEjecucion.enEspera) {
+        _ejecucion = _ejecucion.reanudar();
+        avisos.cancelar(_avisoDeEspera(anterior.id)); // ya has vuelto
+        _guardar();
+      }
       pasoActual = min(anterior.ejecucion.pasoParaReanudar, pasos.length - 1);
       for (var i = 0; i < pasoActual; i++) {
         alertasVistas.add(i); // las alertas de los pasos ya hechos no se repiten
@@ -396,8 +402,11 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
       final avanzar = await confirmarAvanceConTemporizador(context);
       if (!avanzar || !mounted) return;
     }
-    // No bloquea (a veces se hace un lavado de menos a propósito), pero avisa
-    final repeticion = widget.protocolo.pasos[pasoActual].repeticion;
+    // No bloquea (a veces se hace un lavado de menos a propósito), pero avisa.
+    // Si el paso tiene espera, las vueltas las cuenta el aparcado (una por
+    // cada vuelta del cultivo), así que preguntar aquí no tiene sentido
+    final paso = widget.protocolo.pasos[pasoActual];
+    final repeticion = paso.espera != null ? null : paso.repeticion;
     if (repeticion != null && _repeticionesPendientes(pasoActual)) {
       final avanzar = await confirmarAvanceConRepeticiones(
         context,
@@ -413,6 +422,13 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
       if (!avanzar || !mounted) return;
     }
 
+    // Una espera aparca el protocolo aquí: la vuelta es otro día
+    final espera = paso.espera;
+    if (espera != null) {
+      await _aparcar(espera);
+      return;
+    }
+
     _registrarPasoActual();
     _guardar();
     setState(() {
@@ -420,6 +436,50 @@ class _PantallaEjecucionState extends State<PantallaEjecucion> {
     });
     await _alEntrarEnPaso(pasoActual);
   }
+
+  /// Deja el protocolo en espera hasta la fecha que toque y sale de la
+  /// pantalla. La cuenta sale de AHORA, que es cuando se ha terminado el paso
+  /// de verdad, no de cuando empezó el protocolo.
+  Future<void> _aparcar(Espera espera) async {
+    final paso = widget.protocolo.pasos[pasoActual];
+    final vueltas = paso.repeticion?.veces ?? 1;
+    final hechas = (repeticiones[pasoActual] ?? 0) + 1;
+    final ultima = hechas >= vueltas;
+
+    final volverEl = espera.vueltaDesde(DateTime.now());
+
+    // Si la espera se repite (los subcultivos), cada vuelta cuenta una
+    if (paso.repeticion != null) {
+      setState(() => repeticiones[pasoActual] = hechas);
+      _ejecucion = _ejecucion.conDatos(repeticiones: Map.of(repeticiones));
+    }
+    // Solo se registra el paso cuando ya no quedan vueltas
+    if (ultima) _registrarPasoActual();
+    _ejecucion = _ejecucion
+        .conDatos(valoresIntroducidos: Map.of(valores), muestras: List.of(muestras))
+        .esperarHasta(volverEl);
+    await _guardar();
+
+    final id = await _idEjecucion;
+    await avisos.programarFinTemporizador(
+      id: _avisoDeEspera(id),
+      titulo: '${widget.protocolo.nombre} · ${paso.titulo}',
+      fin: volverEl,
+    );
+
+    if (!mounted) return;
+    await mostrarEnEspera(
+      context,
+      volverEl: volverEl,
+      titulo: paso.titulo,
+      vuelta: paso.repeticion == null ? null : (hechas: hechas, de: vueltas),
+    );
+    if (mounted) Navigator.pop(context);
+  }
+
+  /// Id del aviso de la espera. Distinto del de los temporizadores del mismo
+  /// protocolo, que usan el id de la ejecución tal cual.
+  int _avisoDeEspera(int idEjecucion) => 900000 + idEjecucion;
 
   void anterior() {
     // Seguro: no bajar del primer paso

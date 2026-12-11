@@ -8,6 +8,42 @@ import 'package:aeris/modelos/json.dart';
 import 'package:aeris/modelos/recuento.dart';
 import 'package:aeris/modelos/solucion.dart';
 
+/// Una espera de días o semanas: "60 días en oscuridad", "subcultivar a los
+/// 14 días". No es un temporizador: nadie mira una cuenta atrás de 60 días y
+/// la app no va a estar abierta. Lo que hace es **aparcar la ejecución** con
+/// una fecha de vuelta, y de esa fecha salen el aviso y la agenda.
+class Espera {
+  final Duration duracion;
+  const Espera(this.duracion);
+
+  /// Los días enteros, que es como se escriben estos protocolos.
+  int get dias => duracion.inDays;
+
+  /// "14 días", "6 semanas", "16 horas".
+  String get etiqueta {
+    if (duracion.inHours < 24) {
+      final horas = duracion.inHours;
+      return '$horas ${horas == 1 ? 'hora' : 'horas'}';
+    }
+    final dias = duracion.inDays;
+    if (dias % 7 == 0 && dias >= 14) {
+      final semanas = dias ~/ 7;
+      return '$semanas semanas';
+    }
+    return '$dias ${dias == 1 ? 'día' : 'días'}';
+  }
+
+  /// Cuándo hay que volver, contando desde que se termina el paso. Se cuenta
+  /// desde el momento real, no desde que empezó el protocolo: si la digestión
+  /// se alargó dos horas, los 14 días corren desde que acabó de verdad.
+  DateTime vueltaDesde(DateTime fin) => fin.add(duracion);
+
+  Map<String, dynamic> toJson() => {'segundos': duracion.inSeconds};
+
+  factory Espera.fromJson(Map<String, dynamic> json) =>
+      Espera(Duration(seconds: json['segundos'] as int));
+}
+
 class Temporizador {
   final Duration duracion;
   const Temporizador(this.duracion);
@@ -46,8 +82,15 @@ sealed class Paso {
   final Temporizador? temporizador; // como máximo uno
   final Alerta? alerta; // como máximo una
   final Repeticion? repeticion; // null = se hace una vez
+  final Espera? espera; // null = se sigue al momento
 
-  const Paso({required this.titulo, this.temporizador, this.alerta, this.repeticion});
+  const Paso({
+    required this.titulo,
+    this.temporizador,
+    this.alerta,
+    this.repeticion,
+    this.espera,
+  });
 
   /// Cada tipo de paso sabe convertirse en JSON. El campo 'tipo' dice cuál es.
   Map<String, dynamic> toJson();
@@ -69,6 +112,9 @@ sealed class Paso {
     final temporizador = this.temporizador;
     final alerta = this.alerta;
     final repeticion = this.repeticion;
+    // En una variable local, como los demás: a un campo que puede ser null
+    // Dart no le descarta el null dentro del if
+    final espera = this.espera;
     return {
       'titulo': titulo,
       if (temporizador != null) 'temporizador': temporizador.toJson(),
@@ -76,12 +122,20 @@ sealed class Paso {
       // Campo nuevo y OPCIONAL: una AeriS antigua lo ignora y el paso sigue
       // funcionando (sin las casillas). Por eso no hace falta subir el formato.
       if (repeticion != null) 'repeticion': repeticion.toJson(),
+      // La espera SÍ sube el formato (lección 37): una AeriS antigua la
+      // ignoraría y seguiría al paso siguiente el mismo día
+      if (espera != null) 'espera': espera.toJson(),
     };
   }
 
   static Temporizador? _leerTemporizador(Map<String, dynamic> json) {
     final datos = json['temporizador'] as Map<String, dynamic>?;
     return datos == null ? null : Temporizador.fromJson(datos);
+  }
+
+  static Espera? _leerEspera(Map<String, dynamic> json) {
+    final datos = json['espera'] as Map<String, dynamic>?;
+    return datos == null ? null : Espera.fromJson(datos);
   }
 
   static Repeticion? _leerRepeticion(Map<String, dynamic> json) {
@@ -110,6 +164,7 @@ class PasoInstrucciones extends Paso {
     super.temporizador,
     super.alerta,
     super.repeticion,
+    super.espera,
   });
 
   /// Lo que falta para que el paso valga.
@@ -145,9 +200,11 @@ class PasoInstrucciones extends Paso {
     Temporizador? temporizador,
     Alerta? alerta,
     Repeticion? repeticion,
+    Espera? espera,
     bool sinTemporizador = false,
     bool sinAlerta = false,
     bool sinRepeticion = false,
+    bool sinEspera = false,
   }) {
     return PasoInstrucciones(
       titulo: titulo ?? this.titulo,
@@ -156,6 +213,7 @@ class PasoInstrucciones extends Paso {
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
       repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
+      espera: sinEspera ? null : (espera ?? this.espera),
     );
   }
 
@@ -169,6 +227,7 @@ class PasoInstrucciones extends Paso {
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
         repeticion: Paso._leerRepeticion(json),
+        espera: Paso._leerEspera(json),
       );
 }
 
@@ -202,6 +261,7 @@ class PasoCalculo extends Paso {
     super.temporizador,
     super.alerta,
     super.repeticion,
+    super.espera,
   });
 
   @override
@@ -233,6 +293,7 @@ class PasoCalculo extends Paso {
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
         repeticion: Paso._leerRepeticion(json),
+        espera: Paso._leerEspera(json),
       );
 
   /// Copia con cambios (ver [PasoInstrucciones.copiar] para los parámetros sin…).
@@ -250,9 +311,11 @@ class PasoCalculo extends Paso {
     Temporizador? temporizador,
     Alerta? alerta,
     Repeticion? repeticion,
+    Espera? espera,
     bool sinTemporizador = false,
     bool sinAlerta = false,
     bool sinRepeticion = false,
+    bool sinEspera = false,
   }) {
     return PasoCalculo(
       titulo: titulo ?? this.titulo,
@@ -268,6 +331,7 @@ class PasoCalculo extends Paso {
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
       repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
+      espera: sinEspera ? null : (espera ?? this.espera),
     );
   }
 
@@ -501,6 +565,7 @@ class PasoSolucion extends Paso {
     super.temporizador,
     super.alerta,
     super.repeticion,
+    super.espera,
   });
 
   /// Clave con la que se guarda la cantidad medida al ejecutar. Lleva delante
@@ -601,9 +666,11 @@ class PasoSolucion extends Paso {
     Temporizador? temporizador,
     Alerta? alerta,
     Repeticion? repeticion,
+    Espera? espera,
     bool sinTemporizador = false,
     bool sinAlerta = false,
     bool sinRepeticion = false,
+    bool sinEspera = false,
   }) {
     return PasoSolucion(
       titulo: titulo ?? this.titulo,
@@ -617,6 +684,7 @@ class PasoSolucion extends Paso {
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
       repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
+      espera: sinEspera ? null : (espera ?? this.espera),
     );
   }
 
@@ -645,6 +713,7 @@ class PasoSolucion extends Paso {
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
         repeticion: Paso._leerRepeticion(json),
+        espera: Paso._leerEspera(json),
       );
 }
 
@@ -694,6 +763,7 @@ class PasoRecuento extends Paso {
     super.temporizador,
     super.alerta,
     super.repeticion,
+    super.espera,
   });
 
   /// Claves con las que se guardan los datos del recuento en la ejecución.
@@ -756,9 +826,11 @@ class PasoRecuento extends Paso {
     Temporizador? temporizador,
     Alerta? alerta,
     Repeticion? repeticion,
+    Espera? espera,
     bool sinTemporizador = false,
     bool sinAlerta = false,
     bool sinRepeticion = false,
+    bool sinEspera = false,
   }) {
     return PasoRecuento(
       titulo: titulo ?? this.titulo,
@@ -772,6 +844,7 @@ class PasoRecuento extends Paso {
       temporizador: sinTemporizador ? null : (temporizador ?? this.temporizador),
       alerta: sinAlerta ? null : (alerta ?? this.alerta),
       repeticion: sinRepeticion ? null : (repeticion ?? this.repeticion),
+      espera: sinEspera ? null : (espera ?? this.espera),
     );
   }
 
@@ -807,5 +880,6 @@ class PasoRecuento extends Paso {
         temporizador: Paso._leerTemporizador(json),
         alerta: Paso._leerAlerta(json),
         repeticion: Paso._leerRepeticion(json),
+        espera: Paso._leerEspera(json),
       );
 }

@@ -227,6 +227,7 @@ class _EditorCalculoState extends State<EditorCalculo> {
           temporizador: paso.temporizador,
           alerta: paso.alerta,
           repeticion: paso.repeticion,
+          espera: paso.espera,
           onTemporizador: (t) => _emitir(
             t == null ? paso.copiar(sinTemporizador: true) : paso.copiar(temporizador: t),
           ),
@@ -235,6 +236,9 @@ class _EditorCalculoState extends State<EditorCalculo> {
           ),
           onRepeticion: (r) => _emitir(
             r == null ? paso.copiar(sinRepeticion: true) : paso.copiar(repeticion: r),
+          ),
+          onEspera: (e) => _emitir(
+            e == null ? paso.copiar(sinEspera: true) : paso.copiar(espera: e),
           ),
         ),
       ],

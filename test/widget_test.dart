@@ -344,6 +344,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(almacenFalso.ejecuciones, isEmpty);
-    expect(find.textContaining('Todavía no hay ejecuciones'), findsOneWidget);
+    // El mensaje del cuaderno vacío cambió en la lección 34: ahora el
+    // cuaderno también guarda notas
+    expect(find.textContaining('El cuaderno está vacío'), findsOneWidget);
   });
 }

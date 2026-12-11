@@ -151,7 +151,8 @@ class _PantallaCuadernoState extends State<PantallaCuaderno> {
   // ---------- Entradas ----------
 
   Future<void> _abrir(EntradaCuaderno entrada) async {
-    final enProceso = entrada.ejecucion.estado == EstadoEjecucion.enProceso;
+    // En espera también se continúa: está aparcada, no terminada
+    final enProceso = entrada.ejecucion.estado != EstadoEjecucion.completada;
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -395,23 +396,32 @@ class _TarjetaEntrada extends StatelessWidget {
   Widget build(BuildContext context) {
     final colores = Theme.of(context).colorScheme;
     final ejecucion = entrada.ejecucion;
-    final enProceso = ejecucion.estado == EstadoEjecucion.enProceso;
+    final estado = ejecucion.estado;
+    final terminada = estado == EstadoEjecucion.completada;
+    final enEspera = estado == EstadoEjecucion.enEspera;
+    final volverEl = ejecucion.volverEl;
     final numMuestras = ejecucion.muestras.length;
 
     return Card(
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: Espacio.grande, vertical: Espacio.medio),
         leading: Icon(
-          enProceso ? Icons.pending_actions : Icons.task_alt,
+          switch (estado) {
+            EstadoEjecucion.enProceso => Icons.pending_actions,
+            EstadoEjecucion.enEspera => Icons.event_available,
+            EstadoEjecucion.completada => Icons.task_alt,
+          },
           size: Medida.iconoGrande,
-          color: enProceso ? Colors.orange.shade800 : colores.primary,
+          color: terminada ? colores.primary : Colors.orange.shade800,
         ),
         title: Text(entrada.protocolo.nombreCompleto),
         subtitle: Text(
-          '${formatearFechaHora(ejecucion.inicio)} · ${ejecucion.estado.etiqueta}'
+          '${formatearFechaHora(ejecucion.inicio)} · ${estado.etiqueta}'
+          // Lo que de verdad importa de una aparcada: cuándo hay que volver
+          '${enEspera && volverEl != null ? ' hasta el ${formatearFecha(volverEl)}' : ''}'
           '${numMuestras > 0 ? ' · $numMuestras muestras' : ''}',
         ),
-        trailing: enProceso
+        trailing: !terminada
             ? IconButton(
                 tooltip: 'Descartar',
                 onPressed: onDescartar,

@@ -11,6 +11,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:aeris/modelos/ejecucion.dart';
+import 'package:aeris/modelos/cita.dart';
 import 'package:aeris/modelos/nota.dart';
 import 'package:aeris/modelos/json.dart';
 import 'package:aeris/modelos/protocolo.dart';
@@ -31,13 +32,15 @@ Future<String> crearCopia(Almacen almacen, {DateTime? ahora}) async {
   final protocolos = await almacen.todasLasVersiones();
   final cuaderno = await almacen.cuaderno();
   final notas = await almacen.notas();
+  final citas = await almacen.citas();
   final imagenes = await imagenesDe(protocolos, almacen);
 
   const codificador = JsonEncoder.withIndent('  ');
   return codificador.convert({
     'aplicacion': 'AeriS',
     'tipo': tipoCopia,
-    'formato': formatoNecesario(protocolos, imagenes, conNotas: notas.isNotEmpty),
+    'formato': formatoNecesario(protocolos, imagenes,
+        conNotas: notas.isNotEmpty, conCitas: citas.isNotEmpty),
     'creada': (ahora ?? DateTime.now()).toIso8601String(),
     'protocolos': [for (final protocolo in protocolos) protocolo.toJson()],
     // Las más antiguas primero: al restaurar se crean en orden cronológico
@@ -46,6 +49,7 @@ Future<String> crearCopia(Almacen almacen, {DateTime? ahora}) async {
     // las más antiguas a las más nuevas
     if (notas.isNotEmpty)
       'notas': [for (final nota in notas.reversed) nota.toJson()],
+    if (citas.isNotEmpty) 'citas': [for (final cita in citas) cita.toJson()],
     if (imagenes.isNotEmpty) 'imagenes': codificarImagenes(imagenes),
   });
 }
@@ -66,20 +70,27 @@ class ResumenRestauracion {
   int notasNuevas = 0;
   int notasRepetidas = 0;
 
+  int citasNuevas = 0;
+  int citasRepetidas = 0;
+
   /// Por un conflicto o porque su protocolo no está en ningún sitio.
   int ejecucionesOmitidas = 0;
 
   bool get sinCambios =>
-      protocolosNuevos == 0 && ejecucionesNuevas == 0 && notasNuevas == 0;
+      protocolosNuevos == 0 &&
+      ejecucionesNuevas == 0 &&
+      notasNuevas == 0 &&
+      citasNuevas == 0;
 
   /// Líneas para mostrar en el diálogo; solo las que tienen algo que contar.
   List<String> get lineas => [
         if (protocolosNuevos > 0) 'Versiones de protocolos añadidas: $protocolosNuevos',
         if (ejecucionesNuevas > 0) 'Ejecuciones añadidas al cuaderno: $ejecucionesNuevas',
         if (notasNuevas > 0) 'Notas añadidas al cuaderno: $notasNuevas',
+        if (citasNuevas > 0) 'Citas añadidas a la agenda: $citasNuevas',
         if (protocolosRepetidos + ejecucionesRepetidas + notasRepetidas > 0)
           'Ya estaban y no se han duplicado: '
-              '${protocolosRepetidos + ejecucionesRepetidas + notasRepetidas}',
+              '${protocolosRepetidos + ejecucionesRepetidas + notasRepetidas + citasRepetidas}',
         if (protocolosEnConflicto > 0)
           'Protocolos que no coinciden con los del dispositivo '
               '(se ha mantenido el del dispositivo): $protocolosEnConflicto',
@@ -93,7 +104,7 @@ class ResumenRestauracion {
 Future<ResumenRestauracion> restaurarCopia(String texto, Almacen almacen) async {
   // 1. Leer y comprobar TODO antes de escribir nada: si el archivo está
   //    dañado por la mitad, no queremos haber restaurado solo una parte.
-  final (protocolos, ejecuciones, notas, imagenes) = _leerCopia(texto);
+  final (protocolos, ejecuciones, notas, citas, imagenes) = _leerCopia(texto);
 
   final resumen = ResumenRestauracion();
 
@@ -158,13 +169,29 @@ Future<ResumenRestauracion> restaurarCopia(String texto, Almacen almacen) async 
     yaEnNotas.add(huella);
     resumen.notasNuevas++;
   }
+
+  // 5. Citas: igual que las notas, por huella
+  final yaEnCitas = {
+    for (final cita in await almacen.citas()) jsonEncode(cita.toJson()),
+  };
+  for (final cita in citas) {
+    final huella = jsonEncode(cita.toJson());
+    if (yaEnCitas.contains(huella)) {
+      resumen.citasRepetidas++;
+      continue;
+    }
+    await almacen.crearCita(cita);
+    yaEnCitas.add(huella);
+    resumen.citasNuevas++;
+  }
   return resumen;
 }
 
 bool _mismoJson(Map<String, dynamic> a, Map<String, dynamic> b) => jsonEncode(a) == jsonEncode(b);
 
 /// Devuelve tres cosas a la vez con un *record*: (protocolos, ejecuciones, imágenes).
-(List<Protocolo>, List<Ejecucion>, List<Nota>, Map<String, Uint8List>) _leerCopia(String texto) {
+(List<Protocolo>, List<Ejecucion>, List<Nota>, List<Cita>, Map<String, Uint8List>)
+    _leerCopia(String texto) {
   final Object? datos;
   try {
     datos = jsonDecode(texto);
@@ -186,11 +213,14 @@ bool _mismoJson(Map<String, dynamic> a, Map<String, dynamic> b) => jsonEncode(a)
   final List<Protocolo> protocolos;
   final List<Ejecucion> ejecuciones;
   final List<Nota> notas;
+  final List<Cita> citas;
   try {
     protocolos = leerLista(datos['protocolos'], Protocolo.fromJson);
     ejecuciones = leerLista(datos['ejecuciones'], Ejecucion.fromJson);
     // Una copia de antes de la lección 34 no trae notas
     notas = datos['notas'] == null ? const [] : leerLista(datos['notas'], Nota.fromJson);
+    // Una copia de antes de la lección 38 no trae citas
+    citas = datos['citas'] == null ? const [] : leerLista(datos['citas'], Cita.fromJson);
   } on TypeError {
     throw const FormatException('La copia está incompleta o dañada.');
   } on ArgumentError {
@@ -200,5 +230,5 @@ bool _mismoJson(Map<String, dynamic> a, Map<String, dynamic> b) => jsonEncode(a)
   }
 
   // leerImagenes ya lanza su propio mensaje si alguna está dañada
-  return (protocolos, ejecuciones, notas, leerImagenes(datos['imagenes']));
+  return (protocolos, ejecuciones, notas, citas, leerImagenes(datos['imagenes']));
 }

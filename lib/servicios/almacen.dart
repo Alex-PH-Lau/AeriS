@@ -8,6 +8,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as rutas;
 import 'package:sqflite/sqflite.dart';
+import 'package:aeris/modelos/cita.dart';
 import 'package:aeris/modelos/ejecucion.dart';
 import 'package:aeris/modelos/nota.dart';
 import 'package:aeris/modelos/ejemplos.dart';
@@ -58,6 +59,16 @@ abstract class Almacen {
   Future<List<Nota>> notas();
 
   Future<void> borrarNota(int id);
+
+  /// Guarda una cita nueva y devuelve su id.
+  Future<int> crearCita(Cita cita);
+
+  Future<void> actualizarCita(int id, Cita cita);
+
+  /// Todas las citas, la más próxima primero.
+  Future<List<Cita>> citas();
+
+  Future<void> borrarCita(int id);
 
   /// Guarda una imagen (bytes de un JPEG o PNG). Si el id ya existe, la reemplaza.
   Future<void> guardarImagen(String id, Uint8List datos);
@@ -110,7 +121,7 @@ class AlmacenSqlite implements Almacen {
       options: OpenDatabaseOptions(
         // Versión del ESQUEMA (las tablas). Al subirla, onUpgrade adapta
         // las bases de datos que ya existen en los dispositivos.
-        version: 3,
+        version: 4,
         singleInstance: _instanciaUnica,
         // SQLite no comprueba las claves foráneas si no se le pide
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
@@ -148,6 +159,7 @@ class AlmacenSqlite implements Almacen {
 
     await _crearTablaImagenes(db);
     await _crearTablaNotas(db);
+    await _crearTablaCitas(db);
 
     for (final protocolo in protocolosIniciales) {
       await db.insert('protocolos', _filaProtocolo(protocolo));
@@ -164,6 +176,9 @@ class AlmacenSqlite implements Almacen {
     if (versionAntigua < 3) {
       await _crearTablaNotas(db); // lección 34: notas libres del cuaderno
     }
+    if (versionAntigua < 4) {
+      await _crearTablaCitas(db); // lección 38: la agenda
+    }
   }
 
   /// Las notas libres del cuaderno. No apuntan a ningún protocolo, así que no
@@ -176,6 +191,22 @@ class AlmacenSqlite implements Almacen {
         titulo      TEXT NOT NULL,
         texto       TEXT NOT NULL,
         modificada  TEXT NOT NULL
+      )
+    ''');
+  }
+
+  /// Las citas de la agenda. El protocolo va por id y SIN clave ajena a
+  /// propósito: si borras el protocolo, la cita se queda como recordatorio en
+  /// vez de desaparecer del calendario sin avisar.
+  Future<void> _crearTablaCitas(Database db) async {
+    await db.execute('''
+      CREATE TABLE citas (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        cuando      TEXT NOT NULL,
+        titulo      TEXT NOT NULL,
+        protocoloId TEXT,
+        nota        TEXT NOT NULL,
+        hecha       TEXT
       )
     ''');
   }
@@ -353,6 +384,46 @@ class AlmacenSqlite implements Almacen {
   @override
   Future<void> borrarNota(int id) async {
     await _bd.delete('notas', where: 'id = ?', whereArgs: [id]);
+  }
+
+  Map<String, Object?> _filaCita(Cita cita) => {
+        'cuando': cita.cuando.toIso8601String(),
+        'titulo': cita.titulo,
+        'protocoloId': cita.protocoloId,
+        'nota': cita.nota,
+        'hecha': cita.hecha?.toIso8601String(),
+      };
+
+  @override
+  Future<int> crearCita(Cita cita) => _bd.insert('citas', _filaCita(cita));
+
+  @override
+  Future<void> actualizarCita(int id, Cita cita) async {
+    await _bd.update('citas', _filaCita(cita), where: 'id = ?', whereArgs: [id]);
+  }
+
+  @override
+  Future<List<Cita>> citas() async {
+    final filas = await _bd.query('citas', orderBy: 'cuando ASC, id ASC');
+    return [
+      for (final fila in filas)
+        Cita(
+          id: fila['id'] as int,
+          cuando: DateTime.parse(fila['cuando'] as String),
+          titulo: fila['titulo'] as String,
+          protocoloId: fila['protocoloId'] as String?,
+          nota: fila['nota'] as String? ?? '',
+          hecha: switch (fila['hecha']) {
+            final String cuando => DateTime.parse(cuando),
+            _ => null,
+          },
+        ),
+    ];
+  }
+
+  @override
+  Future<void> borrarCita(int id) async {
+    await _bd.delete('citas', where: 'id = ?', whereArgs: [id]);
   }
 
   @override

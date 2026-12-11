@@ -23,7 +23,7 @@ import 'package:aeris/servicios/almacen.dart';
 ///
 /// Al subir este número, la app tiene que seguir leyendo TODAS las anteriores:
 /// hay archivos antiguos en correos y carpetas que no se van a actualizar.
-const versionFormato = 9;
+const versionFormato = 11;
 
 /// Se escribe la versión MÍNIMA que hace falta: un protocolo sin imágenes ni
 /// soluciones sale como versión 1, y así lo puede abrir una AeriS antigua.
@@ -40,14 +40,10 @@ int formatoNecesario(
   /// Solo para las copias de seguridad: una AeriS anterior a la 8 ignoraría
   /// las notas en silencio, y el cuaderno quedaría a medias sin avisar.
   bool conNotas = false,
+
+  /// Igual con las citas de la agenda, que son de la 11.
+  bool conCitas = false,
 }) {
-  if (conNotas) return 8;
-  // Una AeriS anterior se dejaría las casillas sin avisar, y el paso parecería
-  // completo cuando no lo está
-  final conCasillas = protocolos.any((p) => p.pasos.any(
-        (paso) => paso is PasoInstrucciones && paso.casillas.isNotEmpty,
-      ));
-  if (conCasillas) return 9;
   final soluciones = [
     for (final protocolo in protocolos)
       for (final paso in protocolo.pasos)
@@ -58,18 +54,43 @@ int formatoNecesario(
       for (final paso in protocolo.pasos)
         if (paso is PasoRecuento) paso,
   ];
+
+  // Cada cosa pide un mínimo y se queda el más alto de todos. OJO: esto antes
+  // devolvía el primero que encontraba, y una copia con notas Y esperas salía
+  // marcada como 8; una AeriS de la 8 la habría aceptado y se habría comido
+  // las esperas en silencio.
+  var minimo = imagenes.isEmpty ? 1 : 2;
+  void pedir(bool condicion, int formato) {
+    if (condicion && formato > minimo) minimo = formato;
+  }
+
+  pedir(soluciones.isNotEmpty, 3);
+  pedir(soluciones.any((p) => p.componentes.any((c) => c.sePesa)), 4);
+  pedir(recuentos.isNotEmpty, 5);
+  // Un modo nuevo rompe a una AeriS antigua al leer el enum: formato 6
+  pedir(soluciones.any((p) => p.modo == ModoVolumen.porCantidad), 6);
   // Pesar en molaridad y el ajuste por resuspensión son de la 7: una AeriS
   // anterior calcularía de menos o leería mal el enum
-  if (soluciones.any((p) => p.componentes.any((c) => c.sePesa && c.final_.unidad.necesitaMasaMolar)) ||
-      recuentos.any((p) => p.ajuste != ModoAjuste.diluir)) {
-    return 7;
-  }
-  // Un modo nuevo rompe a una AeriS antigua al leer el enum: formato 6
-  if (soluciones.any((p) => p.modo == ModoVolumen.porCantidad)) return 6;
-  if (recuentos.isNotEmpty) return 5;
-  if (soluciones.any((p) => p.componentes.any((c) => c.sePesa))) return 4;
-  if (soluciones.isNotEmpty) return 3;
-  return imagenes.isEmpty ? 1 : 2;
+  pedir(
+    soluciones.any((p) => p.componentes.any((c) => c.sePesa && c.final_.unidad.necesitaMasaMolar)) ||
+        recuentos.any((p) => p.ajuste != ModoAjuste.diluir),
+    7,
+  );
+  pedir(conNotas, 8);
+  // Una AeriS anterior se dejaría las casillas sin avisar, y el paso parecería
+  // completo cuando no lo está
+  pedir(
+    protocolos.any((p) => p.pasos.any(
+          (paso) => paso is PasoInstrucciones && paso.casillas.isNotEmpty,
+        )),
+    9,
+  );
+  // La espera cambia lo que hace el protocolo: sin ella, una AeriS antigua
+  // pasaría al paso siguiente el mismo día en vez de aparcarlo
+  pedir(protocolos.any((p) => p.pasos.any((paso) => paso.espera != null)), 10);
+  pedir(conCitas, 11);
+
+  return minimo;
 }
 
 /// Imágenes → texto. JSON no admite bytes, así que se pasan a base64:

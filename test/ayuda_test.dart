@@ -60,6 +60,9 @@ void main() {
   testWidgets('En el móvil: lista de secciones y cada una en su pantalla', (tester) async {
     await precargarAyuda(tester);
     await tester.pumpWidget(const AerisApp());
+    // Con cinco botones, el inicio ya no cabe en la ventana por defecto
+    await tester.ensureVisible(find.text('Ayuda'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ayuda'));
     await tester.pumpAndSettle();
 
@@ -86,6 +89,9 @@ void main() {
 
     await precargarAyuda(tester);
     await tester.pumpWidget(const AerisApp());
+    // Con cinco botones, el inicio ya no cabe en la ventana por defecto
+    await tester.ensureVisible(find.text('Ayuda'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ayuda'));
     await tester.pumpAndSettle();
 

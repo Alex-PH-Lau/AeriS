@@ -61,6 +61,7 @@ class _EditorInstrucciones extends StatelessWidget {
           temporizador: paso.temporizador,
           alerta: paso.alerta,
           repeticion: paso.repeticion,
+          espera: paso.espera,
           onTemporizador: (t) => onCambio(
             t == null ? paso.copiar(sinTemporizador: true) : paso.copiar(temporizador: t),
           ),
@@ -69,6 +70,9 @@ class _EditorInstrucciones extends StatelessWidget {
           ),
           onRepeticion: (r) => onCambio(
             r == null ? paso.copiar(sinRepeticion: true) : paso.copiar(repeticion: r),
+          ),
+          onEspera: (e) => onCambio(
+            e == null ? paso.copiar(sinEspera: true) : paso.copiar(espera: e),
           ),
         ),
       ],
@@ -101,18 +105,22 @@ class SeccionHerramientas extends StatelessWidget {
   final Temporizador? temporizador;
   final Alerta? alerta;
   final Repeticion? repeticion;
+  final Espera? espera;
   final ValueChanged<Temporizador?> onTemporizador;
   final ValueChanged<Alerta?> onAlerta;
   final ValueChanged<Repeticion?> onRepeticion;
+  final ValueChanged<Espera?> onEspera;
 
   const SeccionHerramientas({
     super.key,
     required this.temporizador,
     required this.alerta,
     required this.repeticion,
+    required this.espera,
     required this.onTemporizador,
     required this.onAlerta,
     required this.onRepeticion,
+    required this.onEspera,
   });
 
   @override
@@ -121,6 +129,7 @@ class SeccionHerramientas extends StatelessWidget {
     final temporizador = this.temporizador;
     final alerta = this.alerta;
     final repeticion = this.repeticion;
+    final espera = this.espera;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,16 +140,32 @@ class SeccionHerramientas extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.timer, size: Medida.icono),
           title: const Text('Temporizador'),
+          subtitle: const Text('Minutos u horas, con la app delante'),
           value: temporizador != null,
-          onChanged: (activar) => onTemporizador(
-            activar ? const Temporizador(Duration(minutes: 5)) : null,
-          ),
+          // Son excluyentes: encender uno apaga el otro
+          onChanged: espera != null
+              ? null
+              : (activar) => onTemporizador(
+                    activar ? const Temporizador(Duration(minutes: 5)) : null,
+                  ),
         ),
         if (temporizador != null)
           _CamposDuracion(
             duracion: temporizador.duracion,
             onCambio: (duracion) => onTemporizador(Temporizador(duracion)),
           ),
+        const SizedBox(height: Espacio.pequeno),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.event_available, size: Medida.icono),
+          title: const Text('Espera de días'),
+          subtitle: const Text('Aparca el protocolo y te avisa el día que toca volver'),
+          value: espera != null,
+          onChanged: temporizador != null
+              ? null
+              : (activar) => onEspera(activar ? const Espera(Duration(days: 14)) : null),
+        ),
+        if (espera != null) _CamposEspera(espera: espera, onCambio: onEspera),
         const SizedBox(height: Espacio.pequeno),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -165,7 +190,10 @@ class SeccionHerramientas extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.repeat, size: Medida.icono),
           title: const Text('Repetir el paso'),
-          subtitle: const Text('Por ejemplo, "lavar tres veces": cada vez se marca al ejecutar'),
+          subtitle: const Text(
+            'Por ejemplo, "lavar tres veces": cada vez se marca al ejecutar. '
+            'Con una espera, son varias vueltas: los subcultivos cada 14 días',
+          ),
           value: repeticion != null,
           onChanged: (activar) => onRepeticion(activar ? const Repeticion(3, nombre: 'Lavado') : null),
         ),
@@ -363,4 +391,60 @@ class _Casilla {
   final int clave;
   String texto;
   _Casilla(this.clave, this.texto);
+}
+
+
+/// Los días (o las horas) que dura una espera.
+class _CamposEspera extends StatelessWidget {
+  final Espera espera;
+  final ValueChanged<Espera?> onCambio;
+
+  const _CamposEspera({required this.espera, required this.onCambio});
+
+  @override
+  Widget build(BuildContext context) {
+    final enHoras = espera.duracion.inHours < 24;
+    final cantidad = enHoras ? espera.duracion.inHours : espera.duracion.inDays;
+
+    void emitir(int valor, bool horas) {
+      if (valor <= 0) return;
+      onCambio(Espera(horas ? Duration(hours: valor) : Duration(days: valor)));
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 2,
+          child: TextFormField(
+            key: ValueKey('espera-${enHoras ? 'h' : 'd'}'),
+            initialValue: '$cantidad',
+            decoration: const InputDecoration(labelText: 'Cuánto'),
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (texto) {
+              final valor = leerEntero(texto);
+              if (valor != null) emitir(valor, enHoras);
+            },
+          ),
+        ),
+        const SizedBox(width: Espacio.normal),
+        Expanded(
+          flex: 3,
+          child: Padding(
+            padding: const EdgeInsets.only(top: Espacio.pequeno),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Días')),
+                ButtonSegment(value: true, label: Text('Horas')),
+              ],
+              selected: {enHoras},
+              showSelectedIcon: false,
+              onSelectionChanged: (s) => emitir(cantidad, s.first),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

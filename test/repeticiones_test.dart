@@ -132,7 +132,9 @@ void main() {
     final almacenFalso = AlmacenEnMemoria([pcrEstandar]);
     almacen = almacenFalso;
     avisos = AvisosDePrueba();
-    tester.view.physicalSize = const Size(2560, 1600);
+    // Alta a propósito: el editor de pasos creció con el interruptor de la
+    // espera y los campos de abajo ya no caben en 800 px de alto
+    tester.view.physicalSize = const Size(2560, 2800);
     tester.view.devicePixelRatio = 2.0;
     addTearDown(tester.view.reset);
 

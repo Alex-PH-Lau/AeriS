@@ -9,6 +9,11 @@ import 'package:aeris/modelos/protocolo.dart';
 
 enum EstadoEjecucion {
   enProceso('En proceso'),
+
+  /// Aparcada hasta una fecha: el paso en el que está lleva una espera de
+  /// días. No está parada por descuido, está esperando.
+  enEspera('En espera'),
+
   completada('Completada');
 
   const EstadoEjecucion(this.etiqueta);
@@ -55,6 +60,10 @@ class Ejecucion {
   /// Reactivos ya añadidos en cada paso de cálculo: índice → nombres.
   final Map<int, Set<String>> marcados;
 
+  /// Cuándo hay que volver, si está en espera. Es una fecha, no una cuenta
+  /// atrás: la app no va a estar abierta esos días.
+  final DateTime? volverEl;
+
   const Ejecucion({
     required this.protocoloId,
     required this.protocoloVersion,
@@ -66,7 +75,14 @@ class Ejecucion {
     this.registros = const [],
     this.repeticiones = const {},
     this.marcados = const {},
+    this.volverEl,
   });
+
+  /// Si ya ha llegado el día de volver.
+  bool tocaVolver(DateTime ahora) {
+    final volverEl = this.volverEl;
+    return volverEl != null && !ahora.isBefore(volverEl);
+  }
 
   /// Devuelve una ejecución nueva con los datos introducidos actualizados.
   Ejecucion conDatos({
@@ -86,8 +102,38 @@ class Ejecucion {
       registros: registros,
       repeticiones: repeticiones ?? this.repeticiones,
       marcados: marcados ?? this.marcados,
+      volverEl: volverEl,
     );
   }
+
+  /// Aparca la ejecución hasta [cuando].
+  Ejecucion esperarHasta(DateTime cuando) => Ejecucion(
+        protocoloId: protocoloId,
+        protocoloVersion: protocoloVersion,
+        inicio: inicio,
+        fin: fin,
+        estado: EstadoEjecucion.enEspera,
+        valoresIntroducidos: valoresIntroducidos,
+        muestras: muestras,
+        registros: registros,
+        repeticiones: repeticiones,
+        marcados: marcados,
+        volverEl: cuando,
+      );
+
+  /// La vuelve a poner en marcha y le quita la fecha de vuelta.
+  Ejecucion reanudar() => Ejecucion(
+        protocoloId: protocoloId,
+        protocoloVersion: protocoloVersion,
+        inicio: inicio,
+        fin: fin,
+        estado: EstadoEjecucion.enProceso,
+        valoresIntroducidos: valoresIntroducidos,
+        muestras: muestras,
+        registros: registros,
+        repeticiones: repeticiones,
+        marcados: marcados,
+      );
 
   /// Paso por el que seguir al reanudar: el siguiente al último completado.
   int get pasoParaReanudar {
@@ -119,6 +165,7 @@ class Ejecucion {
       ],
       repeticiones: repeticiones,
       marcados: marcados,
+      volverEl: volverEl,
     );
   }
 
@@ -135,11 +182,13 @@ class Ejecucion {
       registros: registros,
       repeticiones: repeticiones,
       marcados: marcados,
+      // Terminada: ya no hay a dónde volver
     );
   }
 
   Map<String, dynamic> toJson() {
     final fin = this.fin;
+    final volverEl = this.volverEl;
     return {
       'protocoloId': protocoloId,
       'protocoloVersion': protocoloVersion,
@@ -154,11 +203,13 @@ class Ejecucion {
         'repeticiones': {for (final par in repeticiones.entries) '${par.key}': par.value},
       if (marcados.isNotEmpty)
         'marcados': {for (final par in marcados.entries) '${par.key}': par.value.toList()},
+      if (volverEl != null) 'volverEl': volverEl.toIso8601String(),
     };
   }
 
   factory Ejecucion.fromJson(Map<String, dynamic> json) {
     final fin = json['fin'] as String?;
+    final volverEl = json['volverEl'] as String?;
     return Ejecucion(
       protocoloId: json['protocoloId'] as String,
       protocoloVersion: json['protocoloVersion'] as int,
@@ -178,6 +229,7 @@ class Ejecucion {
         for (final par in (json['marcados'] as Map<String, dynamic>? ?? const {}).entries)
           int.parse(par.key): {for (final nombre in par.value as List) nombre as String},
       },
+      volverEl: volverEl == null ? null : DateTime.parse(volverEl),
     );
   }
 }

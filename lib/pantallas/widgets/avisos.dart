@@ -4,6 +4,7 @@
 // Additional permission for app stores: see EXCEPCION_TIENDAS.md
 
 import 'package:flutter/material.dart';
+import 'package:aeris/modelos/filtro_cuaderno.dart';
 import 'package:aeris/modelos/paso.dart';
 import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
@@ -132,6 +133,66 @@ Future<bool> confirmarAvanceConRepeticiones(
     ),
   );
   return respuesta ?? false;
+}
+
+/// Avisa de que el protocolo se queda aparcado y de cuándo hay que volver.
+///
+/// Es informativo: no hay nada que decidir, porque la espera la marca el
+/// protocolo. Lo que importa es que la fecha se lea bien.
+Future<void> mostrarEnEspera(
+  BuildContext context, {
+  required DateTime volverEl,
+  required String titulo,
+  ({int hechas, int de})? vuelta,
+}) async {
+  final dias = soloElDia(volverEl).difference(soloElDia(DateTime.now())).inDays;
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      final tema = Theme.of(dialogContext);
+      return AlertDialog(
+        icon: const Icon(Icons.event_available, size: Medida.iconoAviso),
+        title: const Text('El protocolo queda en espera'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('"$titulo" ha quedado anotado.', style: tema.textTheme.bodyLarge),
+            const SizedBox(height: Espacio.normal),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Fosforito(
+                'Vuelve el ${formatearDiaLargo(volverEl)}',
+                estilo: tema.textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: Espacio.pequeno),
+            Text(
+              dias <= 0 ? 'Es hoy mismo.' : 'Dentro de $dias días.',
+              style: tema.textTheme.bodyMedium,
+            ),
+            if (vuelta != null) ...[
+              const SizedBox(height: Espacio.pequeno),
+              Text('Vuelta ${vuelta.hechas} de ${vuelta.de}.', style: tema.textTheme.bodyMedium),
+            ],
+            const SizedBox(height: Espacio.normal),
+            Text(
+              'Lo encontrarás en el cuaderno, en espera. El aviso del móvil es '
+              'un extra: a tantos días vista puede no llegar, así que lo que '
+              'manda es el cuaderno.',
+              style: tema.textTheme.bodyMedium,
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Entendido'),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Pregunta antes de salir de un paso con casillas sin marcar: los reactivos

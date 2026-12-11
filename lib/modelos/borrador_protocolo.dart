@@ -155,6 +155,15 @@ class BorradorProtocolo {
       if (temporizador != null && temporizador.duracion <= Duration.zero) {
         lista.add('Paso $numero: el temporizador tiene que durar más de 0 segundos.');
       }
+      final espera = paso.espera;
+      if (espera != null && espera.duracion <= Duration.zero) {
+        lista.add('Paso $numero: la espera tiene que durar más de 0.');
+      }
+      if (paso.temporizador != null && espera != null) {
+        // Son cosas distintas: el temporizador cuenta minutos con la app
+        // abierta; la espera aparca el protocolo días y te avisa otro día
+        lista.add('Paso $numero: no puede tener temporizador y espera a la vez.');
+      }
       final alerta = paso.alerta;
       if (alerta != null && alerta.mensaje.trim().isEmpty) {
         lista.add('Paso $numero: la alerta no tiene mensaje.');

@@ -175,11 +175,15 @@ class _EditorRecuentoState extends State<EditorRecuento> {
           temporizador: paso.temporizador,
           alerta: paso.alerta,
           repeticion: paso.repeticion,
+          espera: paso.espera,
           onTemporizador: (t) =>
               onCambio(t == null ? paso.copiar(sinTemporizador: true) : paso.copiar(temporizador: t)),
           onAlerta: (a) => onCambio(a == null ? paso.copiar(sinAlerta: true) : paso.copiar(alerta: a)),
           onRepeticion: (r) =>
               onCambio(r == null ? paso.copiar(sinRepeticion: true) : paso.copiar(repeticion: r)),
+          onEspera: (e) => onCambio(
+            e == null ? paso.copiar(sinEspera: true) : paso.copiar(espera: e),
+          ),
         ),
       ],
     );

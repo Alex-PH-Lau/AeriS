@@ -14,6 +14,13 @@ import 'package:aeris/servicios/limpieza.dart';
 import 'package:aeris/pantallas/widgets/papel.dart';
 import 'package:aeris/tema.dart';
 
+/// Por debajo de este ancho, los botones de la tarjeta bajan a su propia fila.
+///
+/// Tres botones de 48 y el "play" de 36 son 180; con los márgenes del ListTile
+/// y el icono de la izquierda, 264. Dejando al título unos 170 para que se lea,
+/// salen 440.
+const anchoAccionesEnLinea = 440.0;
+
 class PantallaMisProtocolos extends StatefulWidget {
   const PantallaMisProtocolos({super.key});
 
@@ -183,15 +190,13 @@ class _PantallaMisProtocolosState extends State<PantallaMisProtocolos> {
             itemCount: protocolos.length,
             itemBuilder: (context, indice) {
               final protocolo = protocolos[indice];
+              // Los botones son de ancho fijo: en una ventana estrecha se
+              // comen el sitio del título y lo dejan en un carácter por línea.
+              // Por debajo de ese ancho, bajan a su propia fila.
               return Card(
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: Espacio.grande, vertical: Espacio.medio),
-                  leading: const Icon(Icons.science, size: Medida.iconoGrande),
-                  title: Text(protocolo.nombreCompleto),
-                  subtitle: Text('${protocolo.numeroPasos} pasos'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
+                child: LayoutBuilder(
+                  builder: (context, restricciones) {
+                    final acciones = [
                       // Builder: da un context propio del botón, para saber su posición
                       Builder(
                         builder: (contextoBoton) => IconButton(
@@ -210,15 +215,49 @@ class _PantallaMisProtocolosState extends State<PantallaMisProtocolos> {
                         onPressed: () => _borrar(protocolo),
                         icon: const Icon(Icons.delete_outline),
                       ),
-                      const Icon(Icons.play_arrow, size: Medida.iconoGrande),
-                    ],
-                  ),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PantallaEjecucion(protocolo: protocolo),
-                    ),
-                  ),
+                    ];
+                    final estrecha = restricciones.maxWidth < anchoAccionesEnLinea;
+
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: Espacio.grande,
+                            vertical: Espacio.medio,
+                          ),
+                          leading: const Icon(Icons.science, size: Medida.iconoGrande),
+                          title: Text(protocolo.nombreCompleto),
+                          subtitle: Text('${protocolo.numeroPasos} pasos'),
+                          // El "play" se queda siempre: es lo que dice que la
+                          // tarjeta entera se toca para ejecutar
+                          trailing: estrecha
+                              ? const Icon(Icons.play_arrow, size: Medida.iconoGrande)
+                              : Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    ...acciones,
+                                    const Icon(Icons.play_arrow, size: Medida.iconoGrande),
+                                  ],
+                                ),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => PantallaEjecucion(protocolo: protocolo),
+                            ),
+                          ),
+                        ),
+                        if (estrecha)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              right: Espacio.pequeno,
+                              bottom: Espacio.pequeno,
+                            ),
+                            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: acciones),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               );
             },
